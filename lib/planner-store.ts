@@ -5,6 +5,13 @@ export type RoomShape = "square" | "rectangle" | "l-shape" | "u-shape" | "open-l
 export type ViewMode = "2d" | "2.5d" | "3d" | "wireframe"
 export type Tool = "select" | "wall" | "separation" | "ceiling" | "water-supply"
 
+/** Camera commands sent from the view controls to the 3D scene. */
+export interface CameraAction {
+  type: "zoom-in" | "zoom-out" | "reset" | "focus"
+  targetId?: string
+  id: number
+}
+
 export interface Room {
   shape: RoomShape
   width: number
@@ -26,6 +33,8 @@ export interface PlacedItem {
   width: number
   height: number
   productRef?: string
+  /** Height above the floor in millimetres (used by the 3D view). */
+  elevationMm?: number
 }
 
 export interface WaterSupply {
@@ -69,6 +78,7 @@ interface PlannerState {
   waterSupplies: WaterSupply[]
   slopedCeilings: SlopedCeiling[]
   selectedItemId: string | null
+  cameraAction: CameraAction | null
 
   history: HistoryState[]
   historyIndex: number
@@ -91,6 +101,7 @@ interface PlannerState {
   updateSlopedCeiling: (id: string, updates: Partial<SlopedCeiling>) => void
   removeSlopedCeiling: (id: string) => void
   setSelectedItemId: (id: string | null) => void
+  requestCameraAction: (type: CameraAction["type"], targetId?: string) => void
   updateRoomDimensions: (width: number, height: number) => void
   saveToHistory: () => void
   undo: () => void
@@ -119,6 +130,7 @@ export const usePlannerStore = create<PlannerState>()(
     waterSupplies: [],
     slopedCeilings: [],
     selectedItemId: null,
+    cameraAction: null,
     history: [],
     historyIndex: -1,
 
@@ -181,6 +193,15 @@ export const usePlannerStore = create<PlannerState>()(
     },
 
     setSelectedItemId: (id) => set({ selectedItemId: id }),
+
+    requestCameraAction: (type, targetId) =>
+      set((state) => ({
+        cameraAction: {
+          type,
+          targetId,
+          id: (state.cameraAction?.id ?? 0) + 1,
+        },
+      })),
 
     updateRoomDimensions: (width, height) => {
       set((state) => {

@@ -2,34 +2,45 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { usePlannerStore } from "@/lib/planner-store"
 import Image from "next/image"
+import { CabinetsPanel } from "@/components/planner/cabinets-panel"
+import { DiningPanel } from "@/components/planner/dining-panel"
+import { KitchenExtrasPanel } from "@/components/planner/kitchen-extras-panel"
+import type { CabinetCategory } from "@/lib/cabinet-catalog"
+import type { DiningCategory } from "@/lib/dining-catalog"
+import type { KitchenExtrasCategory } from "@/lib/kitchen-extras-catalog"
 import {
     Info
 } from 'lucide-react'
 
 export function MakeItYoursToolbar() {
     const router = useRouter()
-    const { room } = usePlannerStore()
     const [showCabinetsMenu, setShowCabinetsMenu] = useState(false)
+    const [showCabinetsPanel, setShowCabinetsPanel] = useState(false)
+    const [cabinetFilter, setCabinetFilter] = useState<{ category: CabinetCategory; subcategory: string } | null>(null)
+    const [showDiningMenu, setShowDiningMenu] = useState(false)
+    const [showDiningPanel, setShowDiningPanel] = useState(false)
+    const [diningFilter, setDiningFilter] = useState<{ category: DiningCategory; subcategory: string } | null>(null)
     const [showAppliancesMenu, setShowAppliancesMenu] = useState(false)
     const [showKitchenExtrasMenu, setShowKitchenExtrasMenu] = useState(false)
-    const [showDiningMenu, setShowDiningMenu] = useState(false)
+    const [showKitchenExtrasPanel, setShowKitchenExtrasPanel] = useState(false)
+    const [kitchenExtrasFilter, setKitchenExtrasFilter] = useState<{ category: KitchenExtrasCategory; subcategory: string } | null>(null)
 
-    const CABINET_CATEGORIES = [
+    const CABINET_CATEGORIES: Array<{ id: CabinetCategory; title: string; items: string[] }> = [
         {
+            id: "base",
             title: "Base cabinets",
             items: [
                 "For corner",
                 "For sink",
-                "For hob",
-                "For hob & oven",
+                "For cooktop",
+                "For cooktop & oven",
                 "For dishwasher",
-                "For washing machine",
-                "For fridge & freezer",
-                "With drawers",
+                "For recycling/waste",
                 "With door",
+                "With drawers",
                 "With door & drawer",
+                "With glass doors",
                 "With pull-out",
                 "With wire basket",
                 "Open cabinets",
@@ -38,37 +49,65 @@ export function MakeItYoursToolbar() {
             ]
         },
         {
+            id: "wall",
             title: "Wall cabinets",
             items: [
+                "For corner",
                 "With door",
                 "With glass doors",
                 "Horizontal cabinets",
-                "For corner",
+                "With drawers",
                 "For extractor hood",
-                "For microwave oven",
-                "Top cabinets",
+                "For over the range microwave",
+                "For integrated fan",
+                "Refrigerator cabinets",
                 "Open cabinets",
                 "Other",
                 "Filler pieces & cover panels"
             ]
         },
         {
+            id: "high",
             title: "High cabinets",
             items: [
-                "For fridge & freezer",
                 "For oven",
                 "For microwave oven",
-                "For combi oven",
                 "For oven & microwave oven",
-                "For oven & combi oven",
                 "With door & drawer",
                 "With door",
+                "With glass doors",
+                "With wire basket",
                 "With cleaning interior",
-                "Filler pieces & cover panels",
-                "High cabinets with pullout"
+                "For fridge & freezer",
+                "High cabinets with pullout",
+                "Filler pieces & cover panels"
             ]
         }
     ]
+
+    const openCabinetCategory = (category: CabinetCategory, subcategory: string) => {
+        setCabinetFilter({ category, subcategory })
+        setShowCabinetsPanel(true)
+        setShowCabinetsMenu(false)
+        setShowDiningPanel(false)
+        setShowKitchenExtrasPanel(false)
+    }
+
+    const openDiningCategory = (category: DiningCategory, subcategory: string) => {
+        setDiningFilter({ category, subcategory })
+        setShowDiningPanel(true)
+        setShowDiningMenu(false)
+        setShowCabinetsPanel(false)
+        setShowKitchenExtrasPanel(false)
+    }
+
+    const openKitchenExtrasCategory = (category: KitchenExtrasCategory, subcategory: string) => {
+        setKitchenExtrasFilter({ category, subcategory })
+        setShowKitchenExtrasPanel(true)
+        setShowKitchenExtrasMenu(false)
+        setShowCabinetsPanel(false)
+        setShowDiningPanel(false)
+    }
 
     const APPLIANCE_CATEGORIES = [
         {
@@ -102,19 +141,21 @@ export function MakeItYoursToolbar() {
         }
     ]
 
-    const KITCHEN_EXTRAS_CATEGORIES = [
+    const KITCHEN_EXTRAS_CATEGORIES: Array<{ id: KitchenExtrasCategory; title: string; items: string[] }> = [
         {
+            id: "extras",
             title: "Extras",
             items: [
                 "Trolleys",
                 "Solitaire kitchen islands",
                 "Wall shelves",
                 "Step stools & ladders",
-                "kitchen accessories",
+                "Kitchen accessories",
                 "Freestanding Waste Sorting"
             ]
         },
         {
+            id: "wall-organisers",
             title: "Wall organisers",
             items: [
                 "KUNGSFORS series",
@@ -122,15 +163,19 @@ export function MakeItYoursToolbar() {
             ]
         },
         {
+            id: "complementary",
             title: "Complementary items",
             items: [
-                "Complementary items"
+                "Interior organizers",
+                "Kitchen installation",
+                "Smart lighting"
             ]
         }
     ]
 
-    const DINING_CATEGORIES = [
+    const DINING_CATEGORIES: Array<{ id: DiningCategory; title: string; items: string[] }> = [
         {
+            id: "tables",
             title: "Tables",
             items: [
                 "Up to 2 seats",
@@ -141,15 +186,18 @@ export function MakeItYoursToolbar() {
             ]
         },
         {
+            id: "chairs",
             title: "Dining chairs",
             items: [
                 "Upholstered",
                 "Non-upholstered",
                 "Foldable",
-                "Stackable"
+                "Stackable",
+                "Children's"
             ]
         },
         {
+            id: "bar",
             title: "Bar furniture",
             items: [
                 "Bar tables",
@@ -159,6 +207,7 @@ export function MakeItYoursToolbar() {
             ]
         },
         {
+            id: "stools-benches",
             title: "Stools & Benches",
             items: [
                 "Stools",
@@ -181,12 +230,15 @@ export function MakeItYoursToolbar() {
                             className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
                             onClick={() => {
                                 setShowCabinetsMenu(!showCabinetsMenu)
+                                setShowCabinetsPanel(false)
                                 setShowAppliancesMenu(false)
                                 setShowKitchenExtrasMenu(false)
+                                setShowKitchenExtrasPanel(false)
                                 setShowDiningMenu(false)
+                                setShowDiningPanel(false)
                             }}
                         >
-                            <div className={`border ${showCabinetsMenu ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
+                            <div className={`border ${showCabinetsMenu || showCabinetsPanel ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
                                 <Image
                                     src="/icons/cabinets.svg"
                                     alt="Cabinets"
@@ -195,7 +247,7 @@ export function MakeItYoursToolbar() {
                                     className="h-8 w-8"
                                 />
                             </div>
-                            <span className={`text-[15px] font-medium ${showCabinetsMenu ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Cabinets</span>
+                            <span className={`text-[15px] font-medium ${showCabinetsMenu || showCabinetsPanel ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Cabinets</span>
                         </Button>
 
                         {/* CABINETS DROPDOWN MENU */}
@@ -205,15 +257,16 @@ export function MakeItYoursToolbar() {
                                 <div className="absolute -top-1.5 left-8 w-3 h-3 bg-white border-t border-l border-gray-100 rotate-45"></div>
 
                                 <div className="grid grid-cols-3 gap-8">
-                                    {CABINET_CATEGORIES.map((category, index) => (
-                                        <div key={index} className="flex flex-col">
+                                    {CABINET_CATEGORIES.map((category) => (
+                                        <div key={category.id} className="flex flex-col">
                                             <h3 className="font-bold text-[15px] mb-4 text-gray-900 pb-2 border-b border-gray-100">
                                                 {category.title}
                                             </h3>
                                             <div className="flex flex-col gap-2">
-                                                {category.items.map((item, itemIndex) => (
+                                                {category.items.map((item) => (
                                                     <button
-                                                        key={itemIndex}
+                                                        key={item}
+                                                        onClick={() => openCabinetCategory(category.id, item)}
                                                         className="text-left text-[13px] text-gray-700 hover:text-[#0058a3] hover:underline py-0.5"
                                                     >
                                                         {item}
@@ -233,8 +286,11 @@ export function MakeItYoursToolbar() {
                             onClick={() => {
                                 setShowAppliancesMenu(!showAppliancesMenu)
                                 setShowCabinetsMenu(false)
+                                setShowCabinetsPanel(false)
                                 setShowKitchenExtrasMenu(false)
+                                setShowKitchenExtrasPanel(false)
                                 setShowDiningMenu(false)
+                                setShowDiningPanel(false)
                             }}
                         >
                             <div className={`border ${showAppliancesMenu ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
@@ -290,11 +346,14 @@ export function MakeItYoursToolbar() {
                             onClick={() => {
                                 setShowDiningMenu(!showDiningMenu)
                                 setShowCabinetsMenu(false)
+                                setShowCabinetsPanel(false)
                                 setShowAppliancesMenu(false)
                                 setShowKitchenExtrasMenu(false)
+                                setShowKitchenExtrasPanel(false)
+                                setShowDiningPanel(false)
                             }}
                         >
-                            <div className={`border ${showDiningMenu ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
+                            <div className={`border ${showDiningMenu || showDiningPanel ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
                                 <Image
                                     src="/icons/dining.svg"
                                     alt="Dining"
@@ -303,7 +362,7 @@ export function MakeItYoursToolbar() {
                                     className="h-8 w-8"
                                 />
                             </div>
-                            <span className={`text-[15px] font-medium ${showDiningMenu ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Dining</span>
+                            <span className={`text-[15px] font-medium ${showDiningMenu || showDiningPanel ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Dining</span>
                         </Button>
 
                         {/* DINING DROPDOWN MENU */}
@@ -313,15 +372,16 @@ export function MakeItYoursToolbar() {
                                 <div className="absolute -top-1.5 left-8 w-3 h-3 bg-white border-t border-l border-gray-100 rotate-45"></div>
 
                                 <div className="grid grid-cols-4 gap-8">
-                                    {DINING_CATEGORIES.map((category, index) => (
-                                        <div key={index} className="flex flex-col">
+                                    {DINING_CATEGORIES.map((category) => (
+                                        <div key={category.id} className="flex flex-col">
                                             <h3 className="font-bold text-[15px] mb-4 text-gray-900 pb-2 border-b border-gray-100">
                                                 {category.title}
                                             </h3>
                                             <div className="flex flex-col gap-2">
-                                                {category.items.map((item, itemIndex) => (
+                                                {category.items.map((item) => (
                                                     <button
-                                                        key={itemIndex}
+                                                        key={item}
+                                                        onClick={() => openDiningCategory(category.id, item)}
                                                         className="text-left text-[13px] text-gray-700 hover:text-[#0058a3] hover:underline py-0.5"
                                                     >
                                                         {item}
@@ -340,12 +400,15 @@ export function MakeItYoursToolbar() {
                             className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
                             onClick={() => {
                                 setShowKitchenExtrasMenu(!showKitchenExtrasMenu)
+                                setShowKitchenExtrasPanel(false)
                                 setShowCabinetsMenu(false)
+                                setShowCabinetsPanel(false)
                                 setShowAppliancesMenu(false)
                                 setShowDiningMenu(false)
+                                setShowDiningPanel(false)
                             }}
                         >
-                            <div className={`border ${showKitchenExtrasMenu ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
+                            <div className={`border ${showKitchenExtrasMenu || showKitchenExtrasPanel ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
                                 <Image
                                     src="/icons/kitchen-extras.svg"
                                     alt="Kitchen extras"
@@ -354,7 +417,7 @@ export function MakeItYoursToolbar() {
                                     className="h-8 w-8"
                                 />
                             </div>
-                            <span className={`text-[15px] font-medium ${showKitchenExtrasMenu ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Kitchen extras</span>
+                            <span className={`text-[15px] font-medium ${showKitchenExtrasMenu || showKitchenExtrasPanel ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Kitchen extras</span>
                         </Button>
 
                         {/* KITCHEN EXTRAS DROPDOWN MENU */}
@@ -364,15 +427,16 @@ export function MakeItYoursToolbar() {
                                 <div className="absolute -top-1.5 left-1/2 w-3 h-3 bg-white border-t border-l border-gray-100 rotate-45"></div>
 
                                 <div className="grid grid-cols-3 gap-8">
-                                    {KITCHEN_EXTRAS_CATEGORIES.map((category, index) => (
-                                        <div key={index} className="flex flex-col">
+                                    {KITCHEN_EXTRAS_CATEGORIES.map((category) => (
+                                        <div key={category.id} className="flex flex-col">
                                             <h3 className="font-bold text-[15px] mb-4 text-gray-900 pb-2 border-b border-gray-100">
                                                 {category.title}
                                             </h3>
                                             <div className="flex flex-col gap-2">
-                                                {category.items.map((item, itemIndex) => (
+                                                {category.items.map((item) => (
                                                     <button
-                                                        key={itemIndex}
+                                                        key={item}
+                                                        onClick={() => openKitchenExtrasCategory(category.id, item)}
                                                         className="text-left text-[13px] text-gray-700 hover:text-[#0058a3] hover:underline py-0.5"
                                                     >
                                                         {item}
@@ -464,6 +528,41 @@ export function MakeItYoursToolbar() {
                 </Button>
             </div>
 
+            {showCabinetsPanel && cabinetFilter && (
+                <CabinetsPanel
+                    key={`${cabinetFilter.category}-${cabinetFilter.subcategory}`}
+                    initialCategory={cabinetFilter.category}
+                    initialSubcategory={cabinetFilter.subcategory}
+                    onClose={() => {
+                        setShowCabinetsPanel(false)
+                        setCabinetFilter(null)
+                    }}
+                />
+            )}
+
+            {showDiningPanel && diningFilter && (
+                <DiningPanel
+                    key={`${diningFilter.category}-${diningFilter.subcategory}`}
+                    initialCategory={diningFilter.category}
+                    initialSubcategory={diningFilter.subcategory}
+                    onClose={() => {
+                        setShowDiningPanel(false)
+                        setDiningFilter(null)
+                    }}
+                />
+            )}
+
+            {showKitchenExtrasPanel && kitchenExtrasFilter && (
+                <KitchenExtrasPanel
+                    key={`${kitchenExtrasFilter.category}-${kitchenExtrasFilter.subcategory}`}
+                    initialCategory={kitchenExtrasFilter.category}
+                    initialSubcategory={kitchenExtrasFilter.subcategory}
+                    onClose={() => {
+                        setShowKitchenExtrasPanel(false)
+                        setKitchenExtrasFilter(null)
+                    }}
+                />
+            )}
         </div>
     )
 }

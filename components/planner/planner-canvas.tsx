@@ -2,6 +2,7 @@
 
 import type React from "react"
 
+import dynamic from "next/dynamic"
 import { useRef, useEffect, useState } from "react"
 import { usePlannerStore, type PlacedItem } from "@/lib/planner-store"
 import { Button } from "@/components/ui/button"
@@ -11,6 +12,8 @@ import WallCursor from "./WallCursor"
 import AddWallModal from "./add-wall-modal"
 import AreaSeparationModal from "./area-separation-modal"
 import SlopedCeilingModal from "./sloped-ceiling-modal"
+
+const PlannerScene3D = dynamic(() => import("./planner-scene-3d"), { ssr: false })
 
 type PolygonEdge = {
   start: { x: number; y: number }
@@ -54,6 +57,7 @@ export function PlannerCanvas() {
   const {
     room,
     zoom,
+    viewMode,
     showGrid,
     showDimensions,
     placedItems,
@@ -2122,6 +2126,11 @@ export function PlannerCanvas() {
     const itemType = e.dataTransfer.getData("itemType")
     if (!itemType) return
 
+    // Cabinets carry their own footprint and catalog reference when dragged.
+    const requestedWidth = Number.parseFloat(e.dataTransfer.getData("itemWidth"))
+    const requestedHeight = Number.parseFloat(e.dataTransfer.getData("itemHeight"))
+    const productRef = e.dataTransfer.getData("itemRef") || undefined
+
     const canvas = canvasRef.current
     const rect = canvas.getBoundingClientRect()
     const x = e.clientX - rect.left
@@ -2210,6 +2219,9 @@ export function PlannerCanvas() {
       height = 200
     }
 
+    if (Number.isFinite(requestedWidth) && requestedWidth > 0) width = requestedWidth
+    if (Number.isFinite(requestedHeight) && requestedHeight > 0) height = requestedHeight
+
     const newItem: PlacedItem = {
       id: `item-${Date.now()}`,
       type: itemType,
@@ -2218,6 +2230,7 @@ export function PlannerCanvas() {
       rotation: 0,
       width,
       height,
+      productRef,
     }
 
     addPlacedItem(newItem)
@@ -3148,11 +3161,13 @@ export function PlannerCanvas() {
     )
   }
 
+  const is3D = viewMode !== "2d"
+
   return (
     <div className="relative h-full w-full">
       <canvas
         ref={canvasRef}
-        className="h-full w-full cursor-crosshair"
+        className={`absolute inset-0 h-full w-full cursor-crosshair ${is3D ? "pointer-events-none opacity-0" : ""}`}
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onMouseDown={handleCanvasMouseDown}
@@ -3162,6 +3177,12 @@ export function PlannerCanvas() {
       />
 
       <WallCursor enabled={activeTool === "wall" || activeTool === "separation"} targetRef={canvasRef} />
+
+      {is3D && (
+        <div className="absolute inset-0 z-[1]">
+          <PlannerScene3D />
+        </div>
+      )}
 
       {activeTool === "wall" && (
         <>
@@ -3212,7 +3233,7 @@ export function PlannerCanvas() {
         />
       )}
 
-      {selectedItemId && (
+      {selectedItemId && !is3D && (
         <div className="absolute right-4 top-4 flex gap-2 rounded-lg bg-white p-2 shadow-lg">
           <Button variant="outline" size="sm" onClick={handleRotateSelected}>
             Rotate (R)
