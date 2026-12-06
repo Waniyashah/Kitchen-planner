@@ -6,6 +6,10 @@ import Image from "next/image"
 import { CabinetsPanel } from "@/components/planner/cabinets-panel"
 import { DiningPanel } from "@/components/planner/dining-panel"
 import { KitchenExtrasPanel } from "@/components/planner/kitchen-extras-panel"
+import { DesignCheckPanel } from "@/components/planner/design-check-panel"
+import { AnnotationsPanel } from "@/components/planner/annotations-panel"
+import { PhotoStudioPanel } from "@/components/planner/photo-studio-panel"
+import { usePlannerStore } from "@/lib/planner-store"
 import type { CabinetCategory } from "@/lib/cabinet-catalog"
 import type { DiningCategory } from "@/lib/dining-catalog"
 import type { KitchenExtrasCategory } from "@/lib/kitchen-extras-catalog"
@@ -15,6 +19,9 @@ import {
 
 export function MakeItYoursToolbar() {
     const router = useRouter()
+    const setShowPhotoStudio = usePlannerStore((state) => state.setShowPhotoStudio)
+    const setShowAnnotations = usePlannerStore((state) => state.setShowAnnotations)
+    const setShowDesignCheck = usePlannerStore((state) => state.setShowDesignCheck)
     const [showCabinetsMenu, setShowCabinetsMenu] = useState(false)
     const [showCabinetsPanel, setShowCabinetsPanel] = useState(false)
     const [cabinetFilter, setCabinetFilter] = useState<{ category: CabinetCategory; subcategory: string } | null>(null)
@@ -475,36 +482,60 @@ export function MakeItYoursToolbar() {
                 {/* Separator */}
                 <div className="h-16 w-px bg-[#dfdfdf] mx-4" />
 
-                {/* Group 4: Create & View Image */}
+                {/* Group 4: Photo studio, Annotations, Design review */}
                 <div className="flex items-center gap-1">
                     <Button variant="ghost"
                         className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
+                        onClick={() => {
+                            setShowPhotoStudio(true)
+                            setShowAnnotations(false)
+                            setShowDesignCheck(false)
+                        }}
                     >
                         <div className="border border-[#dfdfdf] p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5">
                             <Image
                                 src="/icons/camera.svg"
-                                alt="Create image"
+                                alt="Photo studio"
                                 width={32}
                                 height={32}
                                 className="h-8 w-8"
                             />
                         </div>
-                        <span className="text-[15px] font-medium group-hover:text-[#0058a3]">Create image</span>
+                        <span className="text-[15px] font-medium group-hover:text-[#0058a3]">Photo studio</span>
                     </Button>
 
                     <Button variant="ghost"
                         className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
+                        onClick={() => {
+                            setShowAnnotations(true)
+                            setShowPhotoStudio(false)
+                            setShowDesignCheck(false)
+                        }}
                     >
                         <div className="border border-[#dfdfdf] p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5">
                             <Image
                                 src="/icons/gallery.svg"
-                                alt="View images"
+                                alt="Annotations"
                                 width={32}
                                 height={32}
                                 className="h-8 w-8"
                             />
                         </div>
-                        <span className="text-[15px] font-medium group-hover:text-[#0058a3]">View images</span>
+                        <span className="text-[15px] font-medium group-hover:text-[#0058a3]">Annotations</span>
+                    </Button>
+
+                    <Button variant="ghost"
+                        className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
+                        onClick={() => {
+                            setShowDesignCheck(true)
+                            setShowPhotoStudio(false)
+                            setShowAnnotations(false)
+                        }}
+                    >
+                        <div className="border border-[#dfdfdf] p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5">
+                            <Info className="h-8 w-8 text-[#484848]" />
+                        </div>
+                        <span className="text-[15px] font-medium group-hover:text-[#0058a3]">Design review</span>
                     </Button>
                 </div>
 
@@ -563,6 +594,10 @@ export function MakeItYoursToolbar() {
                     }}
                 />
             )}
+
+            <PhotoStudioPanel />
+            <AnnotationsPanel />
+            <DesignCheckPanel />
         </div>
     )
 }

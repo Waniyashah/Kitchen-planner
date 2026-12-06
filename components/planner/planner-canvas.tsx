@@ -12,6 +12,8 @@ import WallCursor from "./WallCursor"
 import AddWallModal from "./add-wall-modal"
 import AreaSeparationModal from "./area-separation-modal"
 import SlopedCeilingModal from "./sloped-ceiling-modal"
+import { ROOM_WALL_MARGIN_MM, clampItemToRoom, getPlacementForItem } from "@/lib/placement"
+import { isOpeningItem } from "@/lib/product-lookup"
 
 const PlannerScene3D = dynamic(() => import("./planner-scene-3d"), { ssr: false })
 
@@ -2233,8 +2235,18 @@ export function PlannerCanvas() {
       productRef,
     }
 
-    addPlacedItem(newItem)
-    setSelectedItemId(newItem.id)
+    // Keep furniture inside the room and snap cabinets to the nearest wall.
+    const isStructural =
+      newItem.type === "wall-segment" || newItem.type === "separation-line" || isOpeningItem(newItem)
+    const placedItem = isStructural
+      ? newItem
+      : {
+          ...newItem,
+          ...getPlacementForItem(room, newItem, placedItems, { x: roomRelX, y: roomRelY }),
+        }
+
+    addPlacedItem(placedItem)
+    setSelectedItemId(placedItem.id)
   }
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -2434,21 +2446,19 @@ export function PlannerCanvas() {
       if (itemInteraction === "drag") {
         const newX = item.x + dx * scaleInverse
         const newY = item.y + dy * scaleInverse
+        const constrained = clampItemToRoom(room, item, ROOM_WALL_MARGIN_MM, snapToGrid(newX), snapToGrid(newY))
 
-        updatePlacedItem(item.id, {
-          x: snapToGrid(newX),
-          y: snapToGrid(newY),
-        })
+        updatePlacedItem(item.id, constrained)
       } else if (itemInteraction === "rotate") {
         const itemCx = roomX + (item.x + item.width / 2) * scale
         const itemCy = roomY + (item.y + item.height / 2) * scale
 
         const angle = Math.atan2(y - itemCy, x - itemCx) * (180 / Math.PI) + 90
         const snappedAngle = Math.round(angle / 15) * 15
+        const rotation = (snappedAngle + 360) % 360
+        const constrained = clampItemToRoom(room, { ...item, rotation }, ROOM_WALL_MARGIN_MM, item.x, item.y)
 
-        updatePlacedItem(item.id, {
-          rotation: (snappedAngle + 360) % 360
-        })
+        updatePlacedItem(item.id, { rotation, ...constrained })
       } else if (itemInteraction.startsWith("resize")) {
         // Convert delta to local space
         const rad = -(item.rotation * Math.PI) / 180
@@ -2503,6 +2513,8 @@ export function PlannerCanvas() {
         // Snap dimensions
         newW = snapToGrid(newW)
         newH = snapToGrid(newH)
+        newW = Math.min(newW, Math.max(100, room.width - ROOM_WALL_MARGIN_MM * 2))
+        newH = Math.min(newH, Math.max(100, room.height - ROOM_WALL_MARGIN_MM * 2))
 
         // Re-calculate actual delta after snapping
         const finalDW = newW - item.width
@@ -2524,11 +2536,19 @@ export function PlannerCanvas() {
         const globalShiftX = finalShiftX * Math.cos(rot) - finalShiftY * Math.sin(rot)
         const globalShiftY = finalShiftX * Math.sin(rot) + finalShiftY * Math.cos(rot)
 
+        const draft = {
+          ...item,
+          width: newW,
+          height: newH,
+          x: item.x + globalShiftX,
+          y: item.y + globalShiftY,
+        }
+        const constrained = clampItemToRoom(room, draft, ROOM_WALL_MARGIN_MM, draft.x, draft.y)
+
         updatePlacedItem(item.id, {
           width: newW,
           height: newH,
-          x: item.x + globalShiftX, // Adjust position to keep center relative to resize
-          y: item.y + globalShiftY
+          ...constrained,
         })
       }
       return
@@ -2839,12 +2859,8 @@ export function PlannerCanvas() {
           y: constrainedY,
         })
       } else {
-        const constrainedX = Math.max(0, Math.min(room.width - draggedItem.width, snappedX))
-        const constrainedY = Math.max(0, Math.min(room.height - draggedItem.height, snappedY))
-        updatePlacedItem(draggedItem.id, {
-          x: constrainedX,
-          y: constrainedY,
-        })
+        const constrained = clampItemToRoom(room, draggedItem, ROOM_WALL_MARGIN_MM, snappedX, snappedY)
+        updatePlacedItem(draggedItem.id, constrained)
       }
     }
   }

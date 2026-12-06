@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
-import { Edges, OrbitControls, useTexture } from "@react-three/drei"
+import { OrbitControls, useTexture } from "@react-three/drei"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import * as THREE from "three"
 import {
@@ -12,6 +12,7 @@ import {
   Focus,
   Move,
   RotateCcw,
+  Scan,
   Trash2,
   X,
 } from "lucide-react"
@@ -34,9 +35,15 @@ import {
 import {
   getDefaultElevationMm,
   getItemHeightMm,
-  getProductImage,
   isOpeningItem,
 } from "@/lib/product-lookup"
+import {
+  ROOM_WALL_MARGIN_MM,
+  clampItemToRoom,
+  getPlacementForItem,
+} from "@/lib/placement"
+import { FurnitureItem } from "@/components/planner/furniture-3d"
+import { ItemHandles } from "@/components/planner/item-handles-3d"
 
 const WALL_THICKNESS_M = 0.12
 const EYE_HEIGHT_M = 1.6
@@ -202,73 +209,6 @@ function RoomOpenings({ items, edges }: { items: PlacedItem[]; edges: EdgeMm[] }
 
 /* --------------------------------------------------------------- items --- */
 
-interface ProductBoxProps {
-  item: PlacedItem
-  selected: boolean
-  onBeginDrag: (item: PlacedItem, event: ThreeEvent<PointerEvent>) => void
-}
-
-function ProductBoxBody({
-  item,
-  selected,
-  texture,
-  onBeginDrag,
-}: ProductBoxProps & { texture?: THREE.Texture }) {
-  const width = item.width / 1000
-  const depth = item.height / 1000
-  const height = getItemHeightMm(item) / 1000
-  const center = itemCenterMm(item)
-  const elevation = getDefaultElevationMm(item) / 1000
-
-  const materials = useMemo(() => {
-    const side = new THREE.MeshStandardMaterial({ color: "#f1f1f1", roughness: 0.82 })
-    const top = new THREE.MeshStandardMaterial({ color: "#e3e3e3", roughness: 0.9 })
-    const front = texture
-      ? new THREE.MeshStandardMaterial({ map: texture, roughness: 0.7, toneMapped: false })
-      : new THREE.MeshStandardMaterial({ color: "#ededed", roughness: 0.8 })
-    const back = new THREE.MeshStandardMaterial({ color: "#d8d8d8", roughness: 0.9 })
-    return [side, side, top, side, front, back]
-  }, [texture])
-
-  useEffect(() => () => materials.forEach((material) => material.dispose()), [materials])
-
-  return (
-    <mesh
-      position={[center.x / 1000, elevation + height / 2, center.y / 1000]}
-      rotation={[0, (-item.rotation * Math.PI) / 180, 0]}
-      material={materials}
-      castShadow
-      receiveShadow
-      onPointerDown={(event) => {
-        event.stopPropagation()
-        onBeginDrag(item, event)
-      }}
-    >
-      <boxGeometry args={[width, height, depth]} />
-      {selected && <Edges scale={1.012} threshold={15} color="#0058a3" />}
-    </mesh>
-  )
-}
-
-function TexturedProductBox({ image, ...props }: ProductBoxProps & { image: string }) {
-  const texture = useTexture(image)
-  useMemo(() => {
-    texture.colorSpace = THREE.SRGBColorSpace
-    texture.needsUpdate = true
-  }, [texture])
-  return <ProductBoxBody {...props} texture={texture} />
-}
-
-function ProductBox(props: ProductBoxProps) {
-  const image = getProductImage(props.item)
-  if (!image) return <ProductBoxBody {...props} />
-  return (
-    <Suspense fallback={<ProductBoxBody {...props} />}>
-      <TexturedProductBox image={image} {...props} />
-    </Suspense>
-  )
-}
-
 /* -------------------------------------------------------------- camera --- */
 
 interface CameraRigProps {
@@ -355,11 +295,45 @@ function CameraRig({ viewMode, room, controlsRef, selectedItem, cameraAction, dr
         center.y / 1000,
       )
       if (controlsRef.current) controlsRef.current.target.copy(focusTarget)
-      const distance = Math.max(0.9, Math.max(selectedItem.width, selectedItem.height) / 1000 * 2.6)
-      const direction = camera.position.clone().sub(focusTarget).normalize()
-      camera.position.copy(focusTarget).add(direction.multiplyScalar(distance))
+      const itemSpan = Math.max(selectedItem.width, selectedItem.height, getItemHeightMm(selectedItem)) / 1000
+      if (camera instanceof THREE.OrthographicCamera) {
+        camera.zoom = Math.min(size.width / (itemSpan * 2.4), size.height / (itemSpan * 2.4))
+        camera.updateProjectionMatrix()
+        const direction = camera.position.clone().sub(focusTarget).normalize()
+        camera.position.copy(focusTarget).add(direction.multiplyScalar(Math.max(2, itemSpan * 3)))
+        if (controlsRef.current) controlsRef.current.update()
+      } else {
+        const distance = Math.max(0.9, Math.max(selectedItem.width, selectedItem.height) / 1000 * 2.6)
+        const direction = camera.position.clone().sub(focusTarget).normalize()
+        camera.position.copy(focusTarget).add(direction.multiplyScalar(distance))
+      }
     }
-  }, [camera, cameraAction, controlsRef, room, selectedItem, setDefaultCamera])
+
+    if (cameraAction.type === "front" && selectedItem) {
+      const center = itemCenterMm(selectedItem)
+      const focusTarget = new THREE.Vector3(
+        center.x / 1000,
+        (getDefaultElevationMm(selectedItem) + getItemHeightMm(selectedItem) / 2) / 1000,
+        center.y / 1000,
+      )
+      const angle = (selectedItem.rotation * Math.PI) / 180
+      const front = new THREE.Vector3(-Math.sin(angle), 0, Math.cos(angle)).normalize()
+      const widthM = Math.max(selectedItem.width, 400) / 1000
+      const heightM = Math.max(getItemHeightMm(selectedItem), 400) / 1000
+      const distance = Math.max(1.1, Math.max(widthM, heightM) * 1.7)
+
+      camera.position.copy(focusTarget).add(front.multiplyScalar(distance))
+      camera.lookAt(focusTarget)
+      if (camera instanceof THREE.OrthographicCamera) {
+        camera.zoom = Math.min(size.width / (widthM * 2.3), size.height / (heightM * 2.5))
+        camera.updateProjectionMatrix()
+      }
+      if (controlsRef.current) {
+        controlsRef.current.target.copy(focusTarget)
+        controlsRef.current.update()
+      }
+    }
+  }, [camera, cameraAction, controlsRef, room, selectedItem, setDefaultCamera, size.height, size.width])
 
   useEffect(() => {
     if (viewMode !== "wireframe") return
@@ -486,10 +460,17 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       const point = new THREE.Vector3()
       if (!raycaster.ray.intersectPlane(floorPlane, point)) return
       const isSegment = item.type === "wall-segment" || item.type === "separation-line"
-      updatePlacedItem(item.id, {
-        x: snap(point.x * 1000 - (isSegment ? 0 : item.width / 2)),
-        y: snap(point.z * 1000 - (isSegment ? 0 : item.height / 2)),
-      })
+      if (isSegment) {
+        updatePlacedItem(item.id, {
+          x: snap(point.x * 1000),
+          y: snap(point.z * 1000),
+        })
+        return
+      }
+      const desiredX = snap(point.x * 1000 - item.width / 2)
+      const desiredY = snap(point.z * 1000 - item.height / 2)
+      const clamped = clampItemToRoom(room, item, ROOM_WALL_MARGIN_MM, desiredX, desiredY)
+      updatePlacedItem(item.id, clamped)
     }
     const handleUp = () => {
       saveToHistory()
@@ -503,7 +484,7 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       window.removeEventListener("pointermove", handleMove)
       window.removeEventListener("pointerup", handleUp)
     }
-  }, [camera, draggingId, floorPlane, gl, placedItems, raycaster, saveToHistory, updatePlacedItem, viewMode])
+  }, [camera, draggingId, floorPlane, gl, placedItems, raycaster, room, saveToHistory, updatePlacedItem, viewMode])
 
   // Drag products from the catalog straight into the 3D room.
   useEffect(() => {
@@ -523,18 +504,25 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       if (!raycaster.ray.intersectPlane(floorPlane, point)) return
       const width = Number(event.dataTransfer?.getData("itemWidth")) || 600
       const depth = Number(event.dataTransfer?.getData("itemHeight")) || 600
-      const id = `item-${Date.now()}`
-      usePlannerStore.getState().addPlacedItem({
-        id,
+      const productRef = event.dataTransfer?.getData("itemRef") || undefined
+      const candidate: PlacedItem = {
+        id: `item-${Date.now()}`,
         type,
-        x: snap(point.x * 1000 - width / 2),
-        y: snap(point.z * 1000 - depth / 2),
+        x: 0,
+        y: 0,
         rotation: 0,
         width,
         height: depth,
-        productRef: event.dataTransfer?.getData("itemRef") || undefined,
-      })
-      usePlannerStore.getState().setSelectedItemId(id)
+        productRef,
+      }
+      const placement = getPlacementForItem(
+        room,
+        candidate,
+        usePlannerStore.getState().placedItems,
+        { x: point.x * 1000, y: point.z * 1000 },
+      )
+      usePlannerStore.getState().addPlacedItem({ ...candidate, ...placement })
+      usePlannerStore.getState().setSelectedItemId(candidate.id)
     }
     canvas.addEventListener("dragover", onDragOver)
     canvas.addEventListener("drop", onDrop)
@@ -542,7 +530,15 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       canvas.removeEventListener("dragover", onDragOver)
       canvas.removeEventListener("drop", onDrop)
     }
-  }, [camera, floorPlane, gl, raycaster])
+  }, [camera, floorPlane, gl, raycaster, room])
+
+  const rotateItem = (itemId: string, rotation: number) => {
+    const current = usePlannerStore.getState().placedItems.find((candidate) => candidate.id === itemId)
+    if (!current) return
+    const rotated = { ...current, rotation }
+    const clamped = clampItemToRoom(room, rotated, ROOM_WALL_MARGIN_MM, current.x, current.y)
+    updatePlacedItem(itemId, { rotation, ...clamped })
+  }
 
   return (
     <>
@@ -562,13 +558,21 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
         {placedItems
           .filter((item) => !isOpeningItem(item) && item.type !== "wall-segment" && item.type !== "separation-line")
           .map((item) => (
-            <ProductBox
+            <FurnitureItem
               key={item.id}
               item={item}
               selected={selectedItemId === item.id}
               onBeginDrag={beginDrag}
             />
           ))}
+        {selectedItem && viewMode !== "wireframe" && !draggingId && (
+          <ItemHandles
+            item={selectedItem}
+            onBeginDrag={beginDrag}
+            onRotate={rotateItem}
+            onRotateEnd={saveToHistory}
+          />
+        )}
       </Suspense>
     </>
   )
@@ -583,6 +587,7 @@ function SelectionToolbar({ item }: { item: PlacedItem }) {
   const addPlacedItem = usePlannerStore((state) => state.addPlacedItem)
   const setSelectedItemId = usePlannerStore((state) => state.setSelectedItemId)
   const requestCameraAction = usePlannerStore((state) => state.requestCameraAction)
+  const setViewMode = usePlannerStore((state) => state.setViewMode)
   const saveToHistory = usePlannerStore((state) => state.saveToHistory)
 
   const elevation = getDefaultElevationMm(item)
@@ -613,6 +618,18 @@ function SelectionToolbar({ item }: { item: PlacedItem }) {
       >
         <RotateCcw className="h-4 w-4" /> Rotate
       </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-9 gap-1.5 text-xs"
+        title="Straight-on front elevation of this item"
+        onClick={() => {
+          setViewMode("2.5d")
+          requestCameraAction("front", item.id)
+        }}
+      >
+        <Scan className="h-4 w-4" /> Front view
+      </Button>
       <Button variant="ghost" size="icon" className="h-9 w-9" title="Elevate" onClick={() => changeElevation(100)}>
         <ArrowUp className="h-4 w-4" />
       </Button>
@@ -632,8 +649,10 @@ function SelectionToolbar({ item }: { item: PlacedItem }) {
         size="sm"
         className="h-9 gap-1.5 text-xs"
         onClick={() => {
+          if (!room) return
           const duplicate = { ...item, id: `item-${Date.now()}`, x: item.x + 150, y: item.y + 150 }
-          addPlacedItem(duplicate)
+          const clamped = clampItemToRoom(room, duplicate, ROOM_WALL_MARGIN_MM, duplicate.x, duplicate.y)
+          addPlacedItem({ ...duplicate, ...clamped })
           setSelectedItemId(duplicate.id)
         }}
       >
@@ -670,28 +689,44 @@ export default function PlannerScene3D() {
 
   const selectedItem = placedItems.find((item) => item.id === selectedItemId)
   const isWalkthrough = viewMode === "wireframe"
+  const span = Math.max(room?.width ?? 4000, room?.height ?? 4000) / 1000
+  const cx = (room?.width ?? 4000) / 2000
+  const cz = (room?.height ?? 4000) / 2000
 
   if (!room) return null
 
   return (
-    <div className="absolute inset-0 h-full w-full bg-[#f7f7f7]">
+    <div className="planner-3d-canvas absolute inset-0 h-full w-full bg-[#f2f0eb]">
       <Canvas
         key={viewMode}
         shadows
         orthographic={viewMode === "2.5d"}
         camera={{ fov: 45, near: 0.01, far: 1000, position: [4, 4, 6] }}
         gl={{ antialias: true, preserveDrawingBuffer: true }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping
+          gl.toneMappingExposure = 1.05
+          gl.shadowMap.type = THREE.PCFSoftShadowMap
+        }}
         onPointerMissed={() => usePlannerStore.getState().setSelectedItemId(null)}
       >
-        <color attach="background" args={["#f7f7f7"]} />
-        <ambientLight intensity={1.5} />
-        <hemisphereLight args={["#ffffff", "#c4c4c4", 1.1]} />
+        <color attach="background" args={["#f2f0eb"]} />
+        <ambientLight intensity={0.55} />
+        <hemisphereLight args={["#ffffff", "#b7b1a6", 0.8]} />
         <directionalLight
-          position={[room.width / 2000 + 4, 8, room.height / 2000 + 4]}
-          intensity={1.6}
+          position={[cx + span * 0.55, span * 1.8, cz + span * 0.65]}
+          intensity={2.2}
           castShadow
-          shadow-mapSize={[1024, 1024]}
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.00035}
+          shadow-camera-left={-span}
+          shadow-camera-right={span}
+          shadow-camera-top={span}
+          shadow-camera-bottom={-span}
+          shadow-camera-near={0.1}
+          shadow-camera-far={span * 6}
         />
+        <directionalLight position={[cx - span * 0.7, span * 1.1, cz - span * 0.5]} intensity={0.45} color="#e3ecf6" />
         <SceneContent
           viewMode={viewMode}
           room={room}

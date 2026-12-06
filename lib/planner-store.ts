@@ -7,7 +7,7 @@ export type Tool = "select" | "wall" | "separation" | "ceiling" | "water-supply"
 
 /** Camera commands sent from the view controls to the 3D scene. */
 export interface CameraAction {
-  type: "zoom-in" | "zoom-out" | "reset" | "focus"
+  type: "zoom-in" | "zoom-out" | "reset" | "focus" | "front"
   targetId?: string
   id: number
 }
@@ -52,6 +52,14 @@ export interface SlopedCeiling {
   c: number // angle?
 }
 
+export interface Annotation {
+  id: string
+  text: string
+  createdAt: number
+  itemId?: string
+  itemName?: string
+}
+
 interface HistoryState {
   room: Room | null
   placedItems: PlacedItem[]
@@ -66,6 +74,9 @@ interface PlannerState {
   showSearchPanel: boolean
   showAreaPanel: boolean
   showViewModeOptions: boolean
+  showDesignCheck: boolean
+  showAnnotations: boolean
+  showPhotoStudio: boolean
 
   room: Room | null
   viewMode: ViewMode
@@ -77,6 +88,7 @@ interface PlannerState {
   placedItems: PlacedItem[]
   waterSupplies: WaterSupply[]
   slopedCeilings: SlopedCeiling[]
+  annotations: Annotation[]
   selectedItemId: string | null
   cameraAction: CameraAction | null
 
@@ -89,6 +101,11 @@ interface PlannerState {
   setShowSearchPanel: (show: boolean) => void
   setShowAreaPanel: (show: boolean) => void
   setShowViewModeOptions: (show: boolean) => void
+  setShowDesignCheck: (show: boolean) => void
+  setShowAnnotations: (show: boolean) => void
+  setShowPhotoStudio: (show: boolean) => void
+  addAnnotation: (text: string, itemId?: string, itemName?: string) => void
+  removeAnnotation: (id: string) => void
   setRoom: (room: Room | null) => void
   setViewMode: (mode: ViewMode) => void
   setZoom: (zoom: number) => void
@@ -120,6 +137,9 @@ export const usePlannerStore = create<PlannerState>()(
     showSearchPanel: false,
     showAreaPanel: false,
     showViewModeOptions: false,
+    showDesignCheck: false,
+    showAnnotations: false,
+    showPhotoStudio: false,
     room: null,
     viewMode: "2d",
     zoom: 1,
@@ -129,6 +149,7 @@ export const usePlannerStore = create<PlannerState>()(
     placedItems: [],
     waterSupplies: [],
     slopedCeilings: [],
+    annotations: [],
     selectedItemId: null,
     cameraAction: null,
     history: [],
@@ -140,6 +161,24 @@ export const usePlannerStore = create<PlannerState>()(
     setShowSearchPanel: (show) => set({ showSearchPanel: show }),
     setShowAreaPanel: (show) => set({ showAreaPanel: show }),
     setShowViewModeOptions: (show) => set({ showViewModeOptions: show }),
+    setShowDesignCheck: (show) => set({ showDesignCheck: show }),
+    setShowAnnotations: (show) => set({ showAnnotations: show }),
+    setShowPhotoStudio: (show) => set({ showPhotoStudio: show }),
+
+    addAnnotation: (text, itemId, itemName) => {
+      const trimmed = text.trim()
+      if (!trimmed) return
+      set((state) => ({
+        annotations: [
+          { id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text: trimmed, createdAt: Date.now(), itemId, itemName },
+          ...state.annotations,
+        ],
+      }))
+    },
+
+    removeAnnotation: (id) => {
+      set((state) => ({ annotations: state.annotations.filter((note) => note.id !== id) }))
+    },
 
     setRoom: (room) => {
       set({ room })
@@ -331,6 +370,7 @@ export const usePlannerStore = create<PlannerState>()(
         placedItems: state.placedItems,
         waterSupplies: state.waterSupplies,
         slopedCeilings: state.slopedCeilings,
+        annotations: state.annotations,
       }
       return JSON.stringify(exportData, null, 2)
     },
@@ -356,6 +396,7 @@ export const usePlannerStore = create<PlannerState>()(
           placedItems: data.placedItems || [],
           waterSupplies: data.waterSupplies || [],
           slopedCeilings: data.slopedCeilings || [],
+          annotations: data.annotations || [],
         })
         get().saveToHistory()
       } catch (error) {

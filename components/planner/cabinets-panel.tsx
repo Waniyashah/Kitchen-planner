@@ -5,6 +5,7 @@ import Image from "next/image"
 import { Check, Maximize2, Minimize2, Plus, Search, SlidersHorizontal, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { usePlannerStore } from "@/lib/planner-store"
+import { getPlacementForItem } from "@/lib/placement"
 import {
   CABINET_CATEGORIES,
   CABINET_PLACEHOLDER_IMAGE,
@@ -85,7 +86,7 @@ function CabinetCard({ product, selected, onAdd }: CabinetCardProps) {
 }
 
 export function CabinetsPanel({ onClose, initialCategory = "base", initialSubcategory = null }: CabinetsPanelProps) {
-  const { room, addPlacedItem, setSelectedItemId } = usePlannerStore()
+  const { room, placedItems, addPlacedItem, setSelectedItemId } = usePlannerStore()
   const category = initialCategory
   const [subcategory, setSubcategory] = useState<string | null>(initialSubcategory)
   const [query, setQuery] = useState("")
@@ -124,7 +125,7 @@ export function CabinetsPanel({ onClose, initialCategory = "base", initialSubcat
     const x = room ? Math.max(0, Math.round(room.width / 2 - product.widthMm / 2)) : 1000
     const y = room ? Math.max(0, Math.round(room.height / 2 - product.depthMm / 2)) : 1000
 
-    const newItem = {
+    const draft = {
       id: `item-${product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       type: product.name,
       x,
@@ -134,6 +135,7 @@ export function CabinetsPanel({ onClose, initialCategory = "base", initialSubcat
       height: product.depthMm,
       productRef: product.id,
     }
+    const newItem = room ? { ...draft, ...getPlacementForItem(room, draft, placedItems) } : draft
 
     addPlacedItem(newItem)
     setSelectedItemId(newItem.id)
