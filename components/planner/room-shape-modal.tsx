@@ -78,14 +78,26 @@ const ROOM_SHAPES: {
     ]
 
 export function RoomShapeModal() {
-    const { setShowRoomShapeModal, setShowSuggestionsModal, setRoom, room, placedItems, waterSupplies, clearAllItems } =
-        usePlannerStore()
+    const {
+        setShowRoomShapeModal,
+        setShowSuggestionsModal,
+        setRoom,
+        room,
+        placedItems,
+        waterSupplies,
+        slopedCeilings,
+        clearAllItems,
+    } = usePlannerStore()
     const [selectedShape, setSelectedShape] = React.useState<RoomShape | null>(room?.shape || null)
     const [showConfirmDialog, setShowConfirmDialog] = React.useState(false)
     const [pendingShape, setPendingShape] = React.useState<RoomShape | null>(null)
 
     const handleShapeSelect = (shape: RoomShape) => {
-        const hasExistingFloorPlan = room !== null && (placedItems.length > 0 || waterSupplies.length > 0)
+        // Sloped ceilings and annotations are part of the floor plan too —
+        // without them a "fresh" shape would keep the old design's overlays.
+        const hasExistingFloorPlan =
+            room !== null &&
+            (placedItems.length > 0 || waterSupplies.length > 0 || slopedCeilings.length > 0)
 
         if (hasExistingFloorPlan && room?.shape !== shape) {
             setPendingShape(shape)

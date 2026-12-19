@@ -18,9 +18,24 @@ interface PlannerHeaderProps {
 
 export function PlannerHeader({ activeStep = "define" }: PlannerHeaderProps) {
   const router = useRouter()
-  const { undo, redo, history, historyIndex, exportJSON, loadFromJSON, exportPNG, room } = usePlannerStore()
+  const {
+    undo,
+    redo,
+    history,
+    historyIndex,
+    exportJSON,
+    loadFromJSON,
+    exportPNG,
+    room,
+    setRoom,
+    requestCameraAction,
+    setShowDesignCheck,
+  } = usePlannerStore()
   const { toast } = useToast()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [showProjectDetails, setShowProjectDetails] = useState(false)
+  const [draftName, setDraftName] = useState(room?.name ?? "Area 1")
+  const [draftType, setDraftType] = useState(room?.type ?? "Kitchen")
 
   const canUndo = historyIndex > 0
   const canRedo = historyIndex < history.length - 1
@@ -132,6 +147,11 @@ export function PlannerHeader({ activeStep = "define" }: PlannerHeaderProps) {
             size="icon"
             className="h-10 w-10 text-[#111] hover:bg-[#f5f5f5] hover:text-[#0051BA]"
             title="Edit project details"
+            onClick={() => {
+              setDraftName(room?.name ?? "Area 1")
+              setDraftType(room?.type ?? "Kitchen")
+              setShowProjectDetails(true)
+            }}
           >
             <FileEdit className="size-[22px] sm:size-[25px]" />
           </Button>
@@ -140,6 +160,7 @@ export function PlannerHeader({ activeStep = "define" }: PlannerHeaderProps) {
             size="icon"
             className="h-10 w-10 text-[#111] hover:bg-[#f5f5f5] hover:text-[#0051BA]"
             title="Project checklist"
+            onClick={() => setShowDesignCheck(true)}
           >
             <ClipboardList className="size-[22px] sm:size-[25px]" />
           </Button>
@@ -148,6 +169,7 @@ export function PlannerHeader({ activeStep = "define" }: PlannerHeaderProps) {
             size="icon"
             className="h-10 w-10 text-[#111] hover:bg-[#f5f5f5] hover:text-[#0051BA]"
             title="Refresh view"
+            onClick={() => requestCameraAction("reset")}
           >
             <RotateCw className="size-[22px] sm:size-[25px]" />
           </Button>
@@ -197,6 +219,62 @@ export function PlannerHeader({ activeStep = "define" }: PlannerHeaderProps) {
           </Button>
         </div>
       </div>
+
+      {showProjectDetails && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-label="Project details">
+          <div className="w-full max-w-sm rounded-md border border-[#dfdfdf] bg-white p-5 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-[#111]">Project details</h2>
+              <button
+                type="button"
+                className="rounded p-1 text-gray-500 hover:bg-gray-100"
+                onClick={() => setShowProjectDetails(false)}
+                aria-label="Close project details"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              <label className="block text-[13px] text-[#484848]">
+                Project name
+                <input
+                  value={draftName}
+                  onChange={(event) => setDraftName(event.target.value)}
+                  className="mt-1 h-9 w-full rounded border border-[#dfdfdf] px-2 text-sm"
+                />
+              </label>
+              <label className="block text-[13px] text-[#484848]">
+                Room type
+                <input
+                  value={draftType}
+                  onChange={(event) => setDraftType(event.target.value)}
+                  className="mt-1 h-9 w-full rounded border border-[#dfdfdf] px-2 text-sm"
+                />
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                className="rounded-full border border-[#dfdfdf] px-4 py-2 text-[13px] font-semibold"
+                onClick={() => setShowProjectDetails(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="rounded-full bg-[#0058a3] px-4 py-2 text-[13px] font-semibold text-white"
+                onClick={() => {
+                  if (room) setRoom({ ...room, name: draftName || "Area 1", type: draftType || "Kitchen" })
+                  setShowProjectDetails(false)
+                  toast({ title: "Project updated", description: "Your project details were saved." })
+                }}
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   )
 }

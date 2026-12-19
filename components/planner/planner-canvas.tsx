@@ -12,10 +12,113 @@ import WallCursor from "./WallCursor"
 import AddWallModal from "./add-wall-modal"
 import AreaSeparationModal from "./area-separation-modal"
 import SlopedCeilingModal from "./sloped-ceiling-modal"
-import { ROOM_WALL_MARGIN_MM, clampItemToRoom, getPlacementForItem } from "@/lib/placement"
-import { isOpeningItem } from "@/lib/product-lookup"
+import { ROOM_WALL_MARGIN_MM, clampItemToRoom, getPlacementForItem, getItemCenterMm } from "@/lib/placement"
+import { getProductByRef, isOpeningItem } from "@/lib/product-lookup"
+import { getRoomEdgesMm, slopeStripPolygonMm, type PointMm } from "@/lib/room-geometry"
 
 const PlannerScene3D = dynamic(() => import("./planner-scene-3d"), { ssr: false })
+
+/**
+ * Draw sloped-ceiling bands in the floor plan. Each band covers the strip
+ * between the wall and the offset line `b`, with an architectural diagonal
+ * hatch and a small label so the slope reads clearly as in IKEA's planner.
+ */
+function drawSlopedCeilings2D(
+  ctx: CanvasRenderingContext2D,
+  vertices: Array<{ x: number; y: number }>,
+  scale: number,
+  slopedCeilings: Array<{ id?: string; wallId: string; a: number; b: number }>,
+  previewWallId: string | null,
+) {
+  if (vertices.length < 3 || scale <= 0) return
+
+  // Work in millimetres relative to the first vertex so the shared room
+  // geometry helpers can be reused, then map the result back to pixels.
+  const origin = vertices[0]
+  const polygonMm: PointMm[] = vertices.map((vertex) => ({
+    x: (vertex.x - origin.x) / scale,
+    y: (vertex.y - origin.y) / scale,
+  }))
+  const edges = getRoomEdgesMm(polygonMm)
+  const toPx = (point: PointMm) => ({
+    x: origin.x + point.x * scale,
+    y: origin.y + point.y * scale,
+  })
+
+  const regions: Array<{ wallId: string; a: number; b: number; preview?: boolean }> = slopedCeilings.map(
+    (ceiling) => ({ wallId: ceiling.wallId, a: ceiling.a, b: ceiling.b }),
+  )
+  if (
+    previewWallId !== null &&
+    !regions.some((region) => String(region.wallId) === String(previewWallId))
+  ) {
+    regions.push({ wallId: previewWallId, a: 1300, b: 1400, preview: true })
+  }
+
+  for (const region of regions) {
+    const stripMm = slopeStripPolygonMm(polygonMm, edges, region.wallId, region.b)
+    if (stripMm.length < 3) continue
+    const strip = stripMm.map(toPx)
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(strip[0].x, strip[0].y)
+    for (let i = 1; i < strip.length; i++) ctx.lineTo(strip[i].x, strip[i].y)
+    ctx.closePath()
+
+    ctx.fillStyle = region.preview ? "rgba(0, 88, 163, 0.06)" : "rgba(0, 88, 163, 0.10)"
+    ctx.fill()
+
+    // Diagonal hatch, clipped to the slope strip.
+    ctx.save()
+    ctx.clip()
+    const xs = strip.map((point) => point.x)
+    const ys = strip.map((point) => point.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const height = maxY - minY
+    const span = maxX - minX + height
+    ctx.strokeStyle = "rgba(0, 88, 163, 0.22)"
+    ctx.lineWidth = 1
+    for (let offset = -height; offset < span; offset += 10) {
+      ctx.beginPath()
+      ctx.moveTo(minX + offset, maxY)
+      ctx.lineTo(minX + offset + height, minY)
+      ctx.stroke()
+    }
+    ctx.restore()
+
+    // save/restore does not restore the current path, so rebuild the strip
+    // path here — otherwise stroke() would draw the last hatch line across
+    // the whole canvas.
+    ctx.beginPath()
+    ctx.moveTo(strip[0].x, strip[0].y)
+    for (let i = 1; i < strip.length; i++) ctx.lineTo(strip[i].x, strip[i].y)
+    ctx.closePath()
+    ctx.strokeStyle = "#0058a3"
+    ctx.lineWidth = 1.5
+    if (region.preview) ctx.setLineDash([6, 4])
+    ctx.stroke()
+    ctx.setLineDash([])
+
+    const cx = xs.reduce((sum, value) => sum + value, 0) / xs.length
+    const cy = ys.reduce((sum, value) => sum + value, 0) / ys.length
+    const label = region.preview
+      ? `Sloped ceiling · B ${Math.round(region.b)} mm`
+      : `Sloped ceiling · A ${Math.round(region.a)} mm`
+    ctx.font = "600 11px sans-serif"
+    ctx.textAlign = "center"
+    ctx.textBaseline = "middle"
+    const labelWidth = ctx.measureText(label).width
+    ctx.fillStyle = "rgba(255, 255, 255, 0.86)"
+    ctx.fillRect(cx - labelWidth / 2 - 5, cy - 9, labelWidth + 10, 18)
+    ctx.fillStyle = region.preview ? "#484848" : "#0058a3"
+    ctx.fillText(label, cx, cy)
+    ctx.restore()
+  }
+}
 
 type PolygonEdge = {
   start: { x: number; y: number }
@@ -50,6 +153,269 @@ type ItemInteraction =
   | "resize-se"
   | "resize-sw"
 
+/**
+ * Draws a top-down 2D symbol for a catalog product, matching the flat shaded
+ * appliance symbols used by IKEA's floor view instead of a pasted product photo.
+ */
+function drawFloorSymbol(
+  ctx: CanvasRenderingContext2D,
+  product: { name: string; subcategory: string; category: string } | undefined,
+  item: PlacedItem,
+  w: number,
+  h: number,
+) {
+  const x = -w / 2
+  const y = -h / 2
+  const name = (product?.name ?? item.type).toLowerCase()
+  const sub = (product?.subcategory ?? "").toLowerCase()
+  const category = (product?.category ?? "").toLowerCase()
+  const inset = Math.max(1.5, Math.min(w, h) * 0.08)
+  const iw = w - inset * 2
+  const ih = h - inset * 2
+
+  // Base: soft diagonal shading, like the IKEA floor symbols.
+  const gradient = ctx.createLinearGradient(x, y, x + w, y + h)
+  gradient.addColorStop(0, "#f4f4f4")
+  gradient.addColorStop(0.55, "#dedede")
+  gradient.addColorStop(1, "#bfbfbf")
+  ctx.fillStyle = gradient
+  ctx.fillRect(x, y, w, h)
+  ctx.strokeStyle = "#7d7d7d"
+  ctx.lineWidth = 1
+  ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+
+  const drawInner = (fill: string, stroke = "#8a8a8a") => {
+    ctx.fillStyle = fill
+    ctx.fillRect(x + inset, y + inset, iw, ih)
+    ctx.strokeStyle = stroke
+    ctx.lineWidth = 1
+    ctx.strokeRect(x + inset + 0.5, y + inset + 0.5, iw - 1, ih - 1)
+  }
+
+  // Front/back distinction: a soft shaded strip at the back and a doubled,
+  // darker front edge where doors and handles face the room.
+  ctx.fillStyle = "rgba(0, 0, 0, 0.05)"
+  ctx.fillRect(x + inset, y + inset, iw, Math.max(1.5, ih * 0.12))
+  const drawFrontEdge = () => {
+    ctx.strokeStyle = "#8a8a8a"
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + h - inset)
+    ctx.lineTo(x + w - inset, y + h - inset)
+    ctx.stroke()
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.7)"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + h - inset - 2)
+    ctx.lineTo(x + w - inset, y + h - inset - 2)
+    ctx.stroke()
+  }
+
+  const isHob = name.includes("cooktop") || name.includes("hob") || sub.includes("hob")
+  const isFridge = name.includes("fridge") || name.includes("freezer") || sub.includes("fridge") || sub.includes("freezer")
+  const isSink = name.includes("sink") || sub.includes("sink")
+  const isOven = name.includes("oven") || name.includes("microwave") || sub.includes("oven")
+  const isDishwasher = name.includes("dishwasher") || name.includes("washer") || sub.includes("dishwasher")
+  const isTable = category === "tables" || category === "bar" || name.includes("table") || sub.includes("table")
+  const isChair = name.includes("chair") || sub.includes("chair")
+  const isStool = name.includes("stool") || sub.includes("stool")
+  const isBin = name.includes("bin") || name.includes("waste") || sub.includes("bin")
+  const isShelf = name.includes("shel") || sub.includes("shel")
+  const isCabinet = category === "base" || category === "wall" || category === "high"
+
+  if (isHob) {
+    // Dark glass hob with four burners and inner rings.
+    drawInner("#4a4e50", "#2f3234")
+    ctx.strokeStyle = "#a9b0b3"
+    ctx.lineWidth = Math.max(1, Math.min(iw, ih) * 0.035)
+    const bx = x + inset
+    const by = y + inset
+    ctx.beginPath()
+    for (const cx of [0.27, 0.73]) {
+      for (const cy of [0.28, 0.72]) {
+        const r = Math.min(iw, ih) * 0.15
+        ctx.moveTo(bx + iw * cx + r, by + ih * cy)
+        ctx.arc(bx + iw * cx, by + ih * cy, r, 0, Math.PI * 2)
+      }
+    }
+    ctx.stroke()
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.45)"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (const cx of [0.27, 0.73]) {
+      for (const cy of [0.28, 0.72]) {
+        const r = Math.min(iw, ih) * 0.06
+        ctx.moveTo(bx + iw * cx + r, by + ih * cy)
+        ctx.arc(bx + iw * cx, by + ih * cy, r, 0, Math.PI * 2)
+      }
+    }
+    ctx.stroke()
+    drawFrontEdge()
+  } else if (isFridge) {
+    drawInner("#e6e6e6")
+    // Freezer compartment above a vertical split with two small handles.
+    ctx.strokeStyle = "#9a9a9a"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + inset + ih * 0.34)
+    ctx.lineTo(x + w - inset, y + inset + ih * 0.34)
+    ctx.moveTo(x + w * 0.56, y + inset)
+    ctx.lineTo(x + w * 0.56, y + h - inset)
+    ctx.stroke()
+    ctx.fillStyle = "#8f8f8f"
+    ctx.fillRect(x + w * 0.52, y + inset + ih * 0.08, Math.max(2, w * 0.035), ih * 0.16)
+    ctx.fillRect(x + w * 0.6, y + inset + ih * 0.52, Math.max(2, w * 0.035), ih * 0.16)
+    drawFrontEdge()
+  } else if (isSink) {
+    drawInner("#eeeeee")
+    ctx.fillStyle = "#cfcfcf"
+    ctx.fillRect(x + inset + iw * 0.15, y + inset + ih * 0.2, iw * 0.7, ih * 0.6)
+    ctx.strokeStyle = "#9d9d9d"
+    ctx.lineWidth = 1
+    ctx.strokeRect(x + inset + iw * 0.15 + 0.5, y + inset + ih * 0.2 + 0.5, iw * 0.7 - 1, ih * 0.6 - 1)
+    // Drain in the basin and a faucet marker at the back.
+    ctx.beginPath()
+    ctx.arc(x + w * 0.5, y + inset + ih * 0.5, Math.max(1.5, iw * 0.06), 0, Math.PI * 2)
+    ctx.fillStyle = "#8f8f8f"
+    ctx.fill()
+    ctx.beginPath()
+    ctx.arc(x + w * 0.5, y + inset + ih * 0.1, Math.max(1.5, iw * 0.05), 0, Math.PI * 2)
+    ctx.strokeStyle = "#7f7f7f"
+    ctx.stroke()
+    drawFrontEdge()
+  } else if (isOven) {
+    drawInner("#d8d8d8")
+    ctx.strokeStyle = "#9a9a9a"
+    ctx.lineWidth = 1
+    // Control panel at the back, door edge and a handle near the front.
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + inset + ih * 0.18)
+    ctx.lineTo(x + w - inset, y + inset + ih * 0.18)
+    ctx.moveTo(x + inset, y + h - inset - ih * 0.16)
+    ctx.lineTo(x + w - inset, y + h - inset - ih * 0.16)
+    ctx.stroke()
+    ctx.fillStyle = "#8f8f8f"
+    ctx.fillRect(x + w * 0.34, y + inset + ih * 0.04, w * 0.32, Math.max(2, ih * 0.05))
+    drawFrontEdge()
+  } else if (isDishwasher) {
+    drawInner("#e2e2e2")
+    ctx.strokeStyle = "#9a9a9a"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + inset + ih * 0.16)
+    ctx.lineTo(x + w - inset, y + inset + ih * 0.16)
+    ctx.moveTo(x + inset, y + h - inset - ih * 0.12)
+    ctx.lineTo(x + w - inset, y + h - inset - ih * 0.12)
+    ctx.stroke()
+    ctx.fillStyle = "#8f8f8f"
+    ctx.fillRect(x + w * 0.3, y + h - inset - ih * 0.2, w * 0.4, Math.max(2, ih * 0.05))
+    drawFrontEdge()
+  } else if (isChair) {
+    drawInner("#e9e5de", "#a9a09a")
+    // Seat with a back rest at the top and two small leg hints.
+    ctx.strokeStyle = "#a9a09a"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + inset + ih * 0.22)
+    ctx.lineTo(x + w - inset, y + inset + ih * 0.22)
+    ctx.stroke()
+    ctx.fillStyle = "#b9b1a7"
+    ctx.fillRect(x + inset + iw * 0.2, y + inset + ih * 0.32, Math.max(2, iw * 0.06), ih * 0.16)
+    ctx.fillRect(x + inset + iw * 0.74, y + inset + ih * 0.32, Math.max(2, iw * 0.06), ih * 0.16)
+    drawFrontEdge()
+  } else if (isStool) {
+    // Round seat with a thin inner rim.
+    ctx.fillStyle = "#e2ded6"
+    ctx.strokeStyle = "#8a8a8a"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.arc(0, 0, Math.min(w, h) / 2 - inset, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, 0, Math.max(1, Math.min(w, h) / 2 - inset - 3), 0, Math.PI * 2)
+    ctx.strokeStyle = "#a8a09a"
+    ctx.stroke()
+  } else if (isBin) {
+    drawInner("#e0e0e0")
+    ctx.strokeStyle = "#9a9a9a"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + inset + ih * 0.2)
+    ctx.lineTo(x + w - inset, y + inset + ih * 0.2)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, y + inset + ih * 0.6, Math.min(iw, ih) * 0.18, 0, Math.PI * 2)
+    ctx.stroke()
+    drawFrontEdge()
+  } else if (isShelf) {
+    drawInner("#e4ded4", "#a9a09a")
+    ctx.strokeStyle = "#a9a09a"
+    ctx.lineWidth = 1
+    for (let i = 1; i <= 2; i++) {
+      const sy = y + inset + (ih * i) / 3
+      ctx.beginPath()
+      ctx.moveTo(x + inset, sy)
+      ctx.lineTo(x + w - inset, sy)
+      ctx.stroke()
+    }
+    drawFrontEdge()
+  } else if (isTable) {
+    drawInner("#e8e2d8", "#a9a09a")
+    ctx.strokeStyle = "rgba(169, 160, 154, 0.7)"
+    ctx.lineWidth = 1
+    ctx.strokeRect(x + inset + 3.5, y + inset + 3.5, iw - 7, ih - 7)
+    drawFrontEdge()
+  } else if (isCabinet) {
+    // Thin front line, a side division and a small handle mark.
+    ctx.strokeStyle = "#a0a0a0"
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(x + inset, y + h - inset)
+    ctx.lineTo(x + w - inset, y + h - inset)
+    ctx.stroke()
+    if (sub.includes("corner")) {
+      ctx.beginPath()
+      ctx.moveTo(x + w * 0.5, y + inset)
+      ctx.lineTo(x + w * 0.5, y + h - inset)
+      ctx.stroke()
+    } else if (sub.includes("drawer")) {
+      for (let i = 1; i <= 3; i++) {
+        const dy = y + inset + (ih * i) / 4
+        ctx.beginPath()
+        ctx.moveTo(x + inset, dy)
+        ctx.lineTo(x + w - inset, dy)
+        ctx.stroke()
+      }
+    } else {
+      ctx.beginPath()
+      ctx.moveTo(x + w * 0.5, y + inset)
+      ctx.lineTo(x + w * 0.5, y + inset + ih * 0.28)
+      ctx.stroke()
+    }
+    ctx.fillStyle = "#8f8f8f"
+    ctx.fillRect(
+      x + w * 0.5 - Math.max(2, w * 0.04),
+      y + h - inset - Math.max(2, ih * 0.06),
+      Math.max(4, w * 0.08),
+      Math.max(2, ih * 0.03),
+    )
+    drawFrontEdge()
+  } else {
+    // Default flat symbol: a subtle front edge.
+    drawFrontEdge()
+  }
+
+  // Door-swing indication when opened.
+  if (item.open) {
+    ctx.beginPath()
+    ctx.strokeStyle = "#00a5a8"
+    ctx.lineWidth = 1.5
+    ctx.arc(x, y, Math.min(w, h) * 0.9, 0, Math.PI / 2)
+    ctx.stroke()
+  }
+}
+
 
 export function PlannerCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -77,6 +443,10 @@ export function PlannerCanvas() {
     updateRoomDimensions,
     activeTool,
     setActiveTool,
+    measureMode,
+    measureSelection,
+    setMeasureMode,
+    setMeasureSelection,
   } = usePlannerStore()
   const { showRoomShapeModal, showSuggestionsModal } = usePlannerStore()
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
@@ -122,6 +492,14 @@ export function PlannerCanvas() {
     item: PlacedItem
   } | null>(null)
 
+  // Wall-alignment guide shown while an item snaps against a room wall.
+  // Coordinates are stored in room millimetres so the guide follows zoom/pan.
+  const [dragAlignment, setDragAlignment] = useState<{
+    itemId: string
+    edge: { start: { x: number; y: number }; end: { x: number; y: number } }
+    point: { x: number; y: number }
+  } | null>(null)
+
   // Helper: Rotate a point around a center
   const rotatePoint = (x: number, y: number, cx: number, cy: number, angleDeg: number) => {
     const rad = (angleDeg * Math.PI) / 180
@@ -164,7 +542,7 @@ export function PlannerCanvas() {
       s: { x: 0, y: hh },
       sw: { x: -hw, y: hh },
       w: { x: -hw, y: 0 },
-      rotate: { x: 0, y: -hh - 30 }, // 30px above top
+      rotateSide: { x: hw + 18, y: 0 }, // circular arrow to the right of the item
     }
 
     // Rotate all handles
@@ -327,33 +705,38 @@ export function PlannerCanvas() {
   }
 
   useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
     const updateSize = () => {
-      if (canvasRef.current) {
-        const parent = canvasRef.current.parentElement
-        if (parent) {
-          setCanvasSize({ width: parent.clientWidth, height: parent.clientHeight })
-        }
-      }
+      const parent = canvas.parentElement
+      if (!parent) return
+      const width = parent.clientWidth
+      const height = parent.clientHeight
+      setCanvasSize((previous) =>
+        previous.width === width && previous.height === height ? previous : { width, height },
+      )
     }
 
     updateSize()
 
-    // Prefer ResizeObserver on the canvas parent so layout changes (modals/panels)
-    // trigger a canvas resize even when window.resize doesn't fire.
+    // Observe the canvas parent so layout changes (panels/modals) resize the
+    // canvas. Also listen to window resize as a fallback. This effect depends
+    // on `room` because the canvas is not mounted until a room exists (the
+    // store is rehydrated after the first render).
     let ro: ResizeObserver | null = null
-    const parent = canvasRef.current?.parentElement
+    const parent = canvas.parentElement
     if (parent && typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(() => updateSize())
+      ro = new ResizeObserver(updateSize)
       ro.observe(parent)
-    } else {
-      window.addEventListener("resize", updateSize)
     }
+    window.addEventListener("resize", updateSize)
 
     return () => {
       if (ro) ro.disconnect()
-      else window.removeEventListener("resize", updateSize)
+      window.removeEventListener("resize", updateSize)
     }
-  }, [])
+  }, [room])
 
   // Reset selected wall when tool changes
   useEffect(() => {
@@ -380,23 +763,7 @@ export function PlannerCanvas() {
     ctx.fillStyle = "#ffffff"
     ctx.fillRect(0, 0, canvas.width, canvas.height)
 
-    if (showGrid) {
-      ctx.strokeStyle = "white"
-      ctx.lineWidth = 1
-      const gridSize = 50 * zoom
-      for (let x = 0; x < canvas.width; x += gridSize) {
-        ctx.beginPath()
-        ctx.moveTo(x, 0)
-        ctx.lineTo(x, canvas.height)
-        ctx.stroke()
-      }
-      for (let y = 0; y < canvas.height; y += gridSize) {
-        ctx.beginPath()
-        ctx.moveTo(0, y)
-        ctx.lineTo(canvas.width, y)
-        ctx.stroke()
-      }
-    }
+    // IKEA shows a clean white drawing area — no background grid.
 
     const scale = 0.15 * zoom
     const displayWidth = tempDimensions?.width || room.width
@@ -435,109 +802,21 @@ export function PlannerCanvas() {
     }
     ctx.fill()
 
-    // Draw exact border around shape in black
-    ctx.strokeStyle = "#000000"
+    // Draw the inner room edge in an IKEA-style cyan-teal accent. The thick
+    // gray wall fill above and the black measurement lines below stay intact
+    // so dimensions and the room label remain easy to read.
+    ctx.strokeStyle = "#00a5a8"
     ctx.lineWidth = 2
     ctx.stroke()
 
-    // Draw Sloped Ceilings (Always Visible)
-    // Calculate offset lines
-    const offsetLines = vertices.map((p1, i) => {
-      const p2 = vertices[(i + 1) % vertices.length]
-      const wallId = i.toString()
-      const slope = slopedCeilings.find(s => s.wallId === wallId)
-
-      let offset = 0
-      if (slope) {
-        offset = slope.b * scale
-      } else if (activeTool === "ceiling" && wallId === selectedWallId) {
-        offset = 1400 * scale // Default preview only when tool is active
-      }
-
-      const dx = p2.x - p1.x
-      const dy = p2.y - p1.y
-      const len = Math.sqrt(dx * dx + dy * dy)
-      const nx = -dy / len
-      const ny = dx / len
-
-      return {
-        p1: { x: p1.x + nx * offset, y: p1.y + ny * offset },
-        p2: { x: p2.x + nx * offset, y: p2.y + ny * offset }
-      }
-    })
-
-    // Calculate inner vertices (intersections)
-    const innerVertices = offsetLines.map((l1, i) => {
-      const l2 = offsetLines[(i + 1) % offsetLines.length]
-
-      const x1 = l1.p1.x, y1 = l1.p1.y, x2 = l1.p2.x, y2 = l1.p2.y
-      const x3 = l2.p1.x, y3 = l2.p1.y, x4 = l2.p2.x, y4 = l2.p2.y
-
-      const denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1)
-      if (Math.abs(denom) < 0.001) return l1.p2 // Parallel/Collinear fallback
-
-      const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom
-      return {
-        x: x1 + ua * (x2 - x1),
-        y: y1 + ua * (y2 - y1)
-      }
-    })
-
-    // Draw Inner Polygon (Flat Ceiling)
-    // Only draw if there is at least one slope or preview
-    const hasAnySlope = slopedCeilings.length > 0 || (activeTool === "ceiling" && selectedWallId)
-
-    if (hasAnySlope) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.5)"
-      ctx.beginPath()
-      if (innerVertices.length > 0) {
-        ctx.moveTo(innerVertices[0].x, innerVertices[0].y)
-        for (let i = 1; i < innerVertices.length; i++) {
-          ctx.lineTo(innerVertices[i].x, innerVertices[i].y)
-        }
-        ctx.closePath()
-        ctx.fill()
-        ctx.strokeStyle = "#888"
-        ctx.lineWidth = 1
-        ctx.stroke()
-      }
-
-      // Draw Slope Areas (Blue Visualization)
-      vertices.forEach((p1, i) => {
-        const wallId = i.toString()
-        const slope = slopedCeilings.find(s => s.wallId === wallId)
-        const isSelected = activeTool === "ceiling" && wallId === selectedWallId
-
-        if (slope || isSelected) {
-          const p2 = vertices[(i + 1) % vertices.length]
-          const innerP2 = innerVertices[i]
-          const innerP1 = innerVertices[(i - 1 + vertices.length) % vertices.length]
-
-          ctx.beginPath()
-          ctx.moveTo(p1.x, p1.y)
-          ctx.lineTo(p2.x, p2.y)
-          ctx.lineTo(innerP2.x, innerP2.y)
-          ctx.lineTo(innerP1.x, innerP1.y)
-          ctx.closePath()
-
-          ctx.fillStyle = "rgba(59, 130, 246, 0.2)" // Blue transparent
-          ctx.fill()
-          ctx.strokeStyle = "#3b82f6"
-          ctx.lineWidth = 1
-          ctx.stroke()
-        }
-      })
-
-      // Draw Slope Lines (Diagonals)
-      ctx.strokeStyle = "#888"
-      ctx.lineWidth = 1
-      for (let i = 0; i < vertices.length; i++) {
-        ctx.beginPath()
-        ctx.moveTo(vertices[i].x, vertices[i].y)
-        ctx.lineTo(innerVertices[i].x, innerVertices[i].y)
-        ctx.stroke()
-      }
-    }
+    // Draw sloped ceilings (hatched bands along their wall).
+    drawSlopedCeilings2D(
+      ctx,
+      vertices,
+      scale,
+      slopedCeilings,
+      activeTool === "ceiling" ? selectedWallId : null,
+    )
 
     edges.forEach((edge, index) => {
       // Highlight edge if it's being resized OR if it was clicked
@@ -682,6 +961,11 @@ export function PlannerCanvas() {
         const isStructure = ["Box object", "Column square", "Column round"].includes(item.type)
         const isSelected = item.id === selectedItemId
 
+        // Catalog products use a flat top-down symbol, like a real element in a
+        // floor plan, instead of a pasted product photo or a generic text box.
+        const product = item.productRef ? getProductByRef(item.productRef) : undefined
+        const canDrawProduct = Boolean(product || item.productRef)
+
         if (isStructure) {
           ctx.fillStyle = "#FFFFFF"
           ctx.strokeStyle = isSelected ? "#3b82f6" : "#000000"
@@ -692,7 +976,9 @@ export function PlannerCanvas() {
           ctx.lineWidth = 2
         }
 
-        if (item.type === "Column round") {
+        if (canDrawProduct) {
+          drawFloorSymbol(ctx, product, item, itemWidth, itemHeight)
+        } else if (item.type === "Column round") {
           ctx.beginPath()
           ctx.arc(0, 0, itemWidth / 2, 0, Math.PI * 2)
           ctx.fill()
@@ -974,7 +1260,7 @@ export function PlannerCanvas() {
         const shouldHideLabel = fittings.some(f => item.type.toLowerCase().includes(f)) ||
           ["Double electric socket", "Double light switch", "Single electric socket", "Single light switch", "Radiator", "Air vent", "Double window", "Single window", "Roof Window", "Non opening window", "Double Interior door", "Patio Door", "Simple door", "Wall Opening"].includes(item.type)
 
-        if (!isStructure && !shouldHideLabel) {
+        if (!isStructure && !shouldHideLabel && !canDrawProduct) {
           ctx.fillStyle = "#fff"
           ctx.font = "10px sans-serif"
           ctx.textAlign = "center"
@@ -987,6 +1273,95 @@ export function PlannerCanvas() {
       ctx.restore()
     })
 
+    // Measure tool: dashed teal line between the two selected item centres.
+    if (measureMode && measureSelection.length === 2) {
+      const first = placedItems.find((i) => i.id === measureSelection[0])
+      const second = placedItems.find((i) => i.id === measureSelection[1])
+      if (first && second) {
+        const a = getItemCenterMm(first)
+        const b = getItemCenterMm(second)
+        const ax = roomX + a.x * scale
+        const ay = roomY + a.y * scale
+        const bx = roomX + b.x * scale
+        const by = roomY + b.y * scale
+        const distanceMm = Math.hypot(b.x - a.x, b.y - a.y)
+
+        ctx.save()
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 2
+        ctx.setLineDash([8, 5])
+        ctx.beginPath()
+        ctx.moveTo(ax, ay)
+        ctx.lineTo(bx, by)
+        ctx.stroke()
+        ctx.setLineDash([])
+
+        // Small centre markers.
+        ;[
+          [ax, ay],
+          [bx, by],
+        ].forEach(([px, py]) => {
+          ctx.beginPath()
+          ctx.arc(px, py, 6, 0, Math.PI * 2)
+          ctx.fillStyle = "#ffffff"
+          ctx.fill()
+          ctx.strokeStyle = "#00a5a8"
+          ctx.lineWidth = 2
+          ctx.stroke()
+        })
+
+        const text = `${Math.round(distanceMm)} mm`
+        ctx.font = "bold 12px sans-serif"
+        const textWidth = ctx.measureText(text).width
+        const midX = (ax + bx) / 2
+        const midY = (ay + by) / 2
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)"
+        ctx.fillRect(midX - textWidth / 2 - 8, midY - 12, textWidth + 16, 24)
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 1
+        ctx.strokeRect(midX - textWidth / 2 - 8, midY - 12, textWidth + 16, 24)
+        ctx.fillStyle = "#00a5a8"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        ctx.fillText(text, midX, midY)
+        ctx.restore()
+      }
+    }
+
+    // Wall-alignment guide while dragging an item snaps against a room wall.
+    if (dragAlignment && itemInteraction === "drag" && dragAlignment.itemId === selectedItemId) {
+      const s = dragAlignment.edge.start
+      const e = dragAlignment.edge.end
+      const sx = roomX + s.x * scale
+      const sy = roomY + s.y * scale
+      const ex = roomX + e.x * scale
+      const ey = roomY + e.y * scale
+      const dx = ex - sx
+      const dy = ey - sy
+      const len = Math.hypot(dx, dy) || 1
+      const ux = dx / len
+      const uy = dy / len
+      const px = roomX + dragAlignment.point.x * scale
+      const py = roomY + dragAlignment.point.y * scale
+      const half = Math.min(len / 2, 70)
+
+      ctx.save()
+      ctx.strokeStyle = "#00a5a8"
+      ctx.lineWidth = 2
+      ctx.setLineDash([6, 4])
+      ctx.beginPath()
+      ctx.moveTo(px - ux * half, py - uy * half)
+      ctx.lineTo(px + ux * half, py + uy * half)
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = "#00a5a8"
+      ctx.font = "11px sans-serif"
+      ctx.textAlign = "center"
+      ctx.textBaseline = "bottom"
+      ctx.fillText("Aligned", px, py - 8)
+      ctx.restore()
+    }
+
     // Draw Selection Overlay (Bounding Box + Handles)
     if (selectedItemId) {
       const item = placedItems.find((i) => i.id === selectedItemId)
@@ -997,43 +1372,78 @@ export function PlannerCanvas() {
 
         ctx.save()
 
-        // Draw Bounding Box
+        // Bounding box with small corner brackets (IKEA-style teal)
         ctx.translate(cx, cy)
         ctx.rotate((item.rotation * Math.PI) / 180)
-        ctx.strokeStyle = "#3b82f6"
-        ctx.lineWidth = 1.5
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 2
         ctx.strokeRect(-w / 2, -h / 2, w, h)
 
-        // Draw Rotation Line
+        const bracket = 10
+        ctx.lineWidth = 2.5
         ctx.beginPath()
-        ctx.moveTo(0, -h / 2)
-        ctx.lineTo(0, -h / 2 - 30)
-        ctx.strokeStyle = "#3b82f6"
+        ;[
+          [-w / 2, -h / 2, 1, 1],
+          [w / 2, -h / 2, -1, 1],
+          [w / 2, h / 2, -1, -1],
+          [-w / 2, h / 2, 1, -1],
+        ].forEach(([px, py, sx, sy]) => {
+          ctx.moveTo(px, py + sy * bracket)
+          ctx.lineTo(px, py)
+          ctx.lineTo(px + sx * bracket, py)
+        })
         ctx.stroke()
-
         ctx.restore()
 
-        // Draw Handles
-        const handleSize = 8
-        const drawHandle = (x: number, y: number, isRotate = false) => {
-          ctx.fillStyle = "#ffffff"
-          ctx.strokeStyle = "#3b82f6"
-          ctx.lineWidth = 1.5
+        // Move handle: white circle with a four-arrow cross in the middle.
+        ctx.beginPath()
+        ctx.arc(cx, cy, 15, 0, Math.PI * 2)
+        ctx.fillStyle = "#ffffff"
+        ctx.fill()
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 2
+        ctx.stroke()
 
-          if (isRotate) {
-            ctx.beginPath()
-            ctx.arc(x, y, 5, 0, Math.PI * 2)
-            ctx.fill()
-            ctx.stroke()
-          } else {
-            ctx.fillRect(x - handleSize / 2, y - handleSize / 2, handleSize, handleSize)
-            ctx.strokeRect(x - handleSize / 2, y - handleSize / 2, handleSize, handleSize)
-          }
+        ctx.beginPath()
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 2
+        ctx.lineCap = "round"
+        for (let i = 0; i < 4; i++) {
+          const angle = (i * Math.PI) / 2
+          const dx = Math.cos(angle)
+          const dy = Math.sin(angle)
+          ctx.moveTo(cx + dx * 3, cy + dy * 3)
+          ctx.lineTo(cx + dx * 9, cy + dy * 9)
+          ctx.moveTo(cx + dx * 9, cy + dy * 9)
+          ctx.lineTo(cx + dx * 6 + dy * 3, cy + dy * 6 - dx * 3)
+          ctx.moveTo(cx + dx * 9, cy + dy * 9)
+          ctx.lineTo(cx + dx * 6 - dy * 3, cy + dy * 6 + dx * 3)
         }
+        ctx.stroke()
+        ctx.lineCap = "butt"
 
-        Object.entries(handles).forEach(([key, pos]) => {
-          drawHandle(pos.x, pos.y, key === "rotate")
-        })
+        // Rotate handle: white circle with a curved arrow to the right.
+        const rotatePos = handles.rotateSide
+        ctx.beginPath()
+        ctx.arc(rotatePos.x, rotatePos.y, 12, 0, Math.PI * 2)
+        ctx.fillStyle = "#ffffff"
+        ctx.fill()
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 2
+        ctx.stroke()
+
+        ctx.beginPath()
+        ctx.strokeStyle = "#00a5a8"
+        ctx.lineWidth = 2
+        ctx.arc(rotatePos.x, rotatePos.y, 6, -Math.PI * 0.75, Math.PI * 0.5)
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(rotatePos.x + 5, rotatePos.y + 4)
+        ctx.lineTo(rotatePos.x + 9, rotatePos.y + 1)
+        ctx.lineTo(rotatePos.x + 4, rotatePos.y - 2)
+        ctx.closePath()
+        ctx.fillStyle = "#00a5a8"
+        ctx.fill()
 
         // Draw Live Dimensions
         if (itemInteraction.startsWith("resize")) {
@@ -1435,6 +1845,10 @@ export function PlannerCanvas() {
     wallPreview,
     isDrawingWall,
     floorBgImage,
+    itemInteraction,
+    measureMode,
+    measureSelection,
+    dragAlignment,
   ])
 
   // Draw a simplified preview into the modal canvas (if present)
@@ -1512,106 +1926,14 @@ export function PlannerCanvas() {
     }
     ctx.restore()
 
-    // Draw Sloped Ceilings (Always Visible)
-    // Calculate offset lines
-    // console.log("[PlannerCanvas] Rendering sloped ceilings", { count: slopedCeilings.length, activeTool, selectedWallId })
-    const offsetLines = vertices.map((p1, i) => {
-      const p2 = vertices[(i + 1) % vertices.length]
-      const wallId = i.toString()
-      const slope = slopedCeilings.find(s => s.wallId === wallId)
-      // if (slope) console.log("[PlannerCanvas] Found slope for wall", wallId, slope)
-
-      let offset = 0
-      if (slope) {
-        offset = slope.b * scale
-      } else if (activeTool === "ceiling" && wallId === selectedWallId) {
-        offset = 1400 * scale // Default preview only when tool is active
-      }
-
-      const dx = p2.x - p1.x
-      const dy = p2.y - p1.y
-      const len = Math.sqrt(dx * dx + dy * dy)
-      const nx = -dy / len
-      const ny = dx / len
-
-      return {
-        p1: { x: p1.x + nx * offset, y: p1.y + ny * offset },
-        p2: { x: p2.x + nx * offset, y: p2.y + ny * offset }
-      }
-    })
-
-    // Calculate inner vertices (intersections)
-    const innerVertices = offsetLines.map((l1, i) => {
-      const l2 = offsetLines[(i + 1) % offsetLines.length]
-
-      const x1 = l1.p1.x, y1 = l1.p1.y, x2 = l1.p2.x, y2 = l1.p2.y
-      const x3 = l2.p1.x, y3 = l2.p1.y, x4 = l2.p2.x, y4 = l2.p2.y
-
-      const denom = (y4 - y3) * (x2 - x1) - (x4 - x3) * (y2 - y1)
-      if (Math.abs(denom) < 0.001) return l1.p2 // Parallel/Collinear fallback
-
-      const ua = ((x4 - x3) * (y1 - y3) - (y4 - y3) * (x1 - x3)) / denom
-      return {
-        x: x1 + ua * (x2 - x1),
-        y: y1 + ua * (y2 - y1)
-      }
-    })
-
-    // Draw Inner Polygon (Flat Ceiling)
-    // Only draw if there is at least one slope or preview
-    const hasAnySlope = slopedCeilings.length > 0 || (activeTool === "ceiling" && selectedWallId)
-
-    if (hasAnySlope) {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.5)"
-      ctx.beginPath()
-      if (innerVertices.length > 0) {
-        ctx.moveTo(innerVertices[0].x, innerVertices[0].y)
-        for (let i = 1; i < innerVertices.length; i++) {
-          ctx.lineTo(innerVertices[i].x, innerVertices[i].y)
-        }
-        ctx.closePath()
-        ctx.fill()
-        ctx.strokeStyle = "#888"
-        ctx.lineWidth = 1
-        ctx.stroke()
-      }
-
-      // Draw Slope Areas (Blue Visualization)
-      vertices.forEach((p1, i) => {
-        const wallId = i.toString()
-        const slope = slopedCeilings.find(s => s.wallId === wallId)
-        const isSelected = activeTool === "ceiling" && wallId === selectedWallId
-
-        if (slope || isSelected) {
-          const p2 = vertices[(i + 1) % vertices.length]
-          const innerP2 = innerVertices[i]
-          const innerP1 = innerVertices[(i - 1 + vertices.length) % vertices.length]
-
-          ctx.beginPath()
-          ctx.moveTo(p1.x, p1.y)
-          ctx.lineTo(p2.x, p2.y)
-          ctx.lineTo(innerP2.x, innerP2.y)
-          ctx.lineTo(innerP1.x, innerP1.y)
-          ctx.closePath()
-
-          ctx.fillStyle = "rgba(59, 130, 246, 0.2)" // Blue transparent
-          ctx.fill()
-          ctx.strokeStyle = "#3b82f6"
-          ctx.lineWidth = 1
-          ctx.stroke()
-        }
-      })
-
-      // Draw Slope Lines (Diagonals)
-      ctx.strokeStyle = "#888"
-      ctx.lineWidth = 1
-      for (let i = 0; i < vertices.length; i++) {
-        ctx.beginPath()
-        ctx.moveTo(vertices[i].x, vertices[i].y)
-        ctx.lineTo(innerVertices[i].x, innerVertices[i].y)
-        ctx.stroke()
-      }
-    }
+    // Draw sloped ceiling bands / preview in the modal canvas.
+    drawSlopedCeilings2D(
+      ctx,
+      vertices,
+      scale,
+      slopedCeilings,
+      activeTool === "ceiling" ? selectedWallId : null,
+    )
 
     // Draw Indicators (Circles) - ONLY when tool is active
     if (activeTool === "ceiling") {
@@ -2041,6 +2363,11 @@ export function PlannerCanvas() {
         setWallStart(null)
         setWallPreview(null)
       }
+      // Escape also leaves the measure tool and clears its selection.
+      if (e.key === 'Escape' && measureMode) {
+        setMeasureMode(false)
+        setMeasureSelection([])
+      }
     }
 
     window.addEventListener("keydown", handleKeyDown)
@@ -2048,7 +2375,7 @@ export function PlannerCanvas() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown)
     }
-  }, [isDrawingWall])
+  }, [isDrawingWall, measureMode, setMeasureMode, setMeasureSelection])
 
   const getRoomInteractionType = (
     x: number,
@@ -2127,6 +2454,12 @@ export function PlannerCanvas() {
 
     const itemType = e.dataTransfer.getData("itemType")
     if (!itemType) return
+
+    // A roof window only makes sense on a sloped ceiling. Block the drop even
+    // if the drag data came from somewhere other than the Openings panel.
+    if (itemType.toLowerCase().includes("roof window") && slopedCeilings.length === 0) {
+      return
+    }
 
     // Cabinets carry their own footprint and catalog reference when dragged.
     const requestedWidth = Number.parseFloat(e.dataTransfer.getData("itemWidth"))
@@ -2257,6 +2590,8 @@ export function PlannerCanvas() {
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
     if (!room || !canvasRef.current) return
 
+    setDragAlignment(null)
+
     const canvas = canvasRef.current
     const rect = canvas.getBoundingClientRect()
     const x = e.clientX - rect.left
@@ -2267,6 +2602,51 @@ export function PlannerCanvas() {
     const roomHeightPx = room.height * scale
     const roomX = roomOffset.x || (canvas.width - roomWidthPx) / 2
     const roomY = roomOffset.y || (canvas.height - roomHeightPx) / 2
+
+    // Measure tool: clicks pick items instead of starting a drag, resize or
+    // wall interaction. A third pick replaces the oldest of the two points.
+    if (measureMode) {
+      let hitId: string | null = null
+      for (let i = placedItems.length - 1; i >= 0; i--) {
+        const item = placedItems[i]
+        const itemX = roomX + item.x * scale
+        const itemY = roomY + item.y * scale
+        const itemWidth = item.width * scale
+        const itemHeight = item.height * scale
+        let isHit = false
+
+        if (item.type === "wall-segment" || item.type === "separation-line") {
+          const angle = (item.rotation * Math.PI) / 180
+          const dx = x - itemX
+          const dy = y - itemY
+          const localX = dx * Math.cos(-angle) - dy * Math.sin(-angle)
+          const localY = dx * Math.sin(-angle) + dy * Math.cos(-angle)
+          isHit = localX >= -10 && localX <= itemWidth + 10 &&
+            localY >= -itemHeight / 2 - 10 && localY <= itemHeight / 2 + 10
+        } else {
+          const cx = itemX + itemWidth / 2
+          const cy = itemY + itemHeight / 2
+          const p = rotatePoint(x, y, cx, cy, -item.rotation)
+          isHit = Math.abs(p.x - cx) <= itemWidth / 2 && Math.abs(p.y - cy) <= itemHeight / 2
+        }
+
+        if (isHit) {
+          hitId = item.id
+          break
+        }
+      }
+
+      if (hitId) {
+        setMeasureSelection(
+          measureSelection.includes(hitId)
+            ? measureSelection.filter((id) => id !== hitId)
+            : [...measureSelection, hitId].slice(-2),
+        )
+      } else {
+        setMeasureSelection([])
+      }
+      return
+    }
 
     const vertices = getRoomPolygon(roomX, roomY, roomWidthPx, roomHeightPx, room.shape)
     const edges = getPolygonEdges(vertices)
@@ -2309,9 +2689,9 @@ export function PlannerCanvas() {
         const { handles } = getHandlePositions(item, roomX, roomY, scale)
         const handleRadius = 8
 
-        // Check rotation handle
-        const rotDist = Math.sqrt((x - handles.rotate.x) ** 2 + (y - handles.rotate.y) ** 2)
-        if (rotDist <= handleRadius) {
+        // Check rotation handle (circular arrow to the right of the item)
+        const rotDist = Math.sqrt((x - handles.rotateSide.x) ** 2 + (y - handles.rotateSide.y) ** 2)
+        if (rotDist <= handleRadius + 4) {
           setItemInteraction("rotate")
           setInteractionStart({ mouse: { x, y }, item: { ...item } })
           return
@@ -2319,7 +2699,7 @@ export function PlannerCanvas() {
 
         // Check resize handles
         for (const [key, pos] of Object.entries(handles)) {
-          if (key === "rotate") continue
+          if (key === "rotateSide") continue
           const dist = Math.sqrt((x - pos.x) ** 2 + (y - pos.y) ** 2)
           if (dist <= handleRadius) {
             setItemInteraction(`resize-${key}` as ItemInteraction)
@@ -2449,6 +2829,77 @@ export function PlannerCanvas() {
         const constrained = clampItemToRoom(room, item, ROOM_WALL_MARGIN_MM, snapToGrid(newX), snapToGrid(newY))
 
         updatePlacedItem(item.id, constrained)
+
+        // Detect when the item is flush against a room wall so the renderer
+        // can show a subtle dashed alignment guide.
+        const mmVertices = getRoomPolygon(0, 0, room.width, room.height, room.shape)
+        const mmEdges = getPolygonEdges(mmVertices)
+        const centerX = constrained.x + item.width / 2
+        const centerY = constrained.y + item.height / 2
+        const rad = (item.rotation * Math.PI) / 180
+        const cos = Math.cos(rad)
+        const sin = Math.sin(rad)
+        const hw = item.width / 2
+        const hh = item.height / 2
+        const corners = [
+          [-hw, -hh],
+          [hw, -hh],
+          [hw, hh],
+          [-hw, hh],
+        ].map(([lx, ly]) => ({
+          x: centerX + lx * cos - ly * sin,
+          y: centerY + lx * sin + ly * cos,
+        }))
+        const threshold = ROOM_WALL_MARGIN_MM * 1.5
+
+        let aligned: {
+          itemId: string
+          edge: { start: { x: number; y: number }; end: { x: number; y: number } }
+          point: { x: number; y: number }
+        } | null = null
+        let bestScore = Infinity
+
+        for (const edge of mmEdges) {
+          const edgeDx = edge.end.x - edge.start.x
+          const edgeDy = edge.end.y - edge.start.y
+          const length = Math.hypot(edgeDx, edgeDy)
+          if (length === 0) continue
+
+          const dists = corners.map((corner) => {
+            const t = Math.max(
+              0,
+              Math.min(
+                1,
+                ((corner.x - edge.start.x) * edgeDx + (corner.y - edge.start.y) * edgeDy) / (length * length),
+              ),
+            )
+            return Math.hypot(
+              corner.x - (edge.start.x + t * edgeDx),
+              corner.y - (edge.start.y + t * edgeDy),
+            )
+          })
+
+          // Two adjacent footprint corners near the wall means one side is flush.
+          const isFlush = [0, 1, 2, 3].some(
+            (i) => dists[i] <= threshold && dists[(i + 1) % 4] <= threshold,
+          )
+          if (!isFlush) continue
+
+          const score = Math.min(...dists)
+          if (score < bestScore) {
+            bestScore = score
+            const t = Math.max(
+              0,
+              Math.min(1, ((centerX - edge.start.x) * edgeDx + (centerY - edge.start.y) * edgeDy) / (length * length)),
+            )
+            aligned = {
+              itemId: item.id,
+              edge: { start: { ...edge.start }, end: { ...edge.end } },
+              point: { x: edge.start.x + t * edgeDx, y: edge.start.y + t * edgeDy },
+            }
+          }
+        }
+        setDragAlignment(aligned)
       } else if (itemInteraction === "rotate") {
         const itemCx = roomX + (item.x + item.width / 2) * scale
         const itemCy = roomY + (item.y + item.height / 2) * scale
@@ -2742,12 +3193,12 @@ export function PlannerCanvas() {
 
           let cursor = ""
           // Check rotation
-          if (Math.sqrt((x - handles.rotate.x) ** 2 + (y - handles.rotate.y) ** 2) <= handleRadius) {
+          if (Math.sqrt((x - handles.rotateSide.x) ** 2 + (y - handles.rotateSide.y) ** 2) <= handleRadius + 4) {
             cursor = "grab"
           } else {
             // Check resize
             for (const [key, pos] of Object.entries(handles)) {
-              if (key === "rotate") continue
+              if (key === "rotateSide") continue
               if (Math.sqrt((x - pos.x) ** 2 + (y - pos.y) ** 2) <= handleRadius) {
                 // Map handle to cursor based on rotation
                 // This is tricky because "n" handle might be pointing east if rotated 90deg
@@ -2866,6 +3317,8 @@ export function PlannerCanvas() {
   }
 
   const handleCanvasMouseUp = () => {
+    setDragAlignment(null)
+
     if (itemInteraction !== "none") {
       saveToHistory()
       setItemInteraction("none")

@@ -6,13 +6,16 @@ import Image from "next/image"
 import { CabinetsPanel } from "@/components/planner/cabinets-panel"
 import { DiningPanel } from "@/components/planner/dining-panel"
 import { KitchenExtrasPanel } from "@/components/planner/kitchen-extras-panel"
+import { AppliancesPanel } from "@/components/planner/appliances-panel"
 import { DesignCheckPanel } from "@/components/planner/design-check-panel"
 import { AnnotationsPanel } from "@/components/planner/annotations-panel"
 import { PhotoStudioPanel } from "@/components/planner/photo-studio-panel"
 import { usePlannerStore } from "@/lib/planner-store"
+import { calculateTotal, formatPrice } from "@/lib/pricing"
 import type { CabinetCategory } from "@/lib/cabinet-catalog"
 import type { DiningCategory } from "@/lib/dining-catalog"
 import type { KitchenExtrasCategory } from "@/lib/kitchen-extras-catalog"
+import type { ApplianceCategory } from "@/lib/appliance-catalog"
 import {
     Info
 } from 'lucide-react'
@@ -22,6 +25,10 @@ export function MakeItYoursToolbar() {
     const setShowPhotoStudio = usePlannerStore((state) => state.setShowPhotoStudio)
     const setShowAnnotations = usePlannerStore((state) => state.setShowAnnotations)
     const setShowDesignCheck = usePlannerStore((state) => state.setShowDesignCheck)
+    const setShowSearchPanel = usePlannerStore((state) => state.setShowSearchPanel)
+    const setShowProductList = usePlannerStore((state) => state.setShowProductList)
+    const setShowPriceBreakdown = usePlannerStore((state) => state.setShowPriceBreakdown)
+    const placedItems = usePlannerStore((state) => state.placedItems)
     const [showCabinetsMenu, setShowCabinetsMenu] = useState(false)
     const [showCabinetsPanel, setShowCabinetsPanel] = useState(false)
     const [cabinetFilter, setCabinetFilter] = useState<{ category: CabinetCategory; subcategory: string } | null>(null)
@@ -29,6 +36,8 @@ export function MakeItYoursToolbar() {
     const [showDiningPanel, setShowDiningPanel] = useState(false)
     const [diningFilter, setDiningFilter] = useState<{ category: DiningCategory; subcategory: string } | null>(null)
     const [showAppliancesMenu, setShowAppliancesMenu] = useState(false)
+    const [showAppliancesPanel, setShowAppliancesPanel] = useState(false)
+    const [applianceFilter, setApplianceFilter] = useState<{ category: ApplianceCategory; subcategory: string } | null>(null)
     const [showKitchenExtrasMenu, setShowKitchenExtrasMenu] = useState(false)
     const [showKitchenExtrasPanel, setShowKitchenExtrasPanel] = useState(false)
     const [kitchenExtrasFilter, setKitchenExtrasFilter] = useState<{ category: KitchenExtrasCategory; subcategory: string } | null>(null)
@@ -43,6 +52,8 @@ export function MakeItYoursToolbar() {
                 "For cooktop",
                 "For cooktop & oven",
                 "For dishwasher",
+                "For washing machine",
+                "For fridge & freezer",
                 "For recycling/waste",
                 "With door",
                 "With drawers",
@@ -66,6 +77,8 @@ export function MakeItYoursToolbar() {
                 "With drawers",
                 "For extractor hood",
                 "For over the range microwave",
+                "For microwave oven",
+                "Top cabinets",
                 "For integrated fan",
                 "Refrigerator cabinets",
                 "Open cabinets",
@@ -78,15 +91,17 @@ export function MakeItYoursToolbar() {
             title: "High cabinets",
             items: [
                 "For oven",
+                "For compact oven",
                 "For microwave oven",
                 "For oven & microwave oven",
+                "For compact oven & microwave oven",
                 "With door & drawer",
                 "With door",
                 "With glass doors",
                 "With wire basket",
                 "With cleaning interior",
                 "For fridge & freezer",
-                "High cabinets with pullout",
+                "With pullout",
                 "Filler pieces & cover panels"
             ]
         }
@@ -98,6 +113,7 @@ export function MakeItYoursToolbar() {
         setShowCabinetsMenu(false)
         setShowDiningPanel(false)
         setShowKitchenExtrasPanel(false)
+        setShowAppliancesPanel(false)
     }
 
     const openDiningCategory = (category: DiningCategory, subcategory: string) => {
@@ -106,6 +122,7 @@ export function MakeItYoursToolbar() {
         setShowDiningMenu(false)
         setShowCabinetsPanel(false)
         setShowKitchenExtrasPanel(false)
+        setShowAppliancesPanel(false)
     }
 
     const openKitchenExtrasCategory = (category: KitchenExtrasCategory, subcategory: string) => {
@@ -114,36 +131,46 @@ export function MakeItYoursToolbar() {
         setShowKitchenExtrasMenu(false)
         setShowCabinetsPanel(false)
         setShowDiningPanel(false)
+        setShowAppliancesPanel(false)
     }
 
-    const APPLIANCE_CATEGORIES = [
+    const openApplianceCategory = (category: ApplianceCategory, subcategory: string) => {
+        setApplianceFilter({ category, subcategory })
+        setShowAppliancesPanel(true)
+        setShowAppliancesMenu(false)
+        setShowCabinetsPanel(false)
+        setShowDiningPanel(false)
+        setShowKitchenExtrasPanel(false)
+    }
+
+    const APPLIANCE_CATEGORIES: Array<{ id: ApplianceCategory; title: string; items: string[] }> = [
         {
+            id: "integrated",
             title: "Integrated in cabinet",
             items: [
                 "Fridge & freezer",
                 "Hob",
                 "Oven",
-                "Hob & oven",
+                "Compact oven",
                 "Microwave oven",
                 "Combi oven",
                 "Oven & microwave oven",
-                "Oven & combi oven",
-                "Microwave / combi oven",
-                "Microwave / combi / steam oven",
                 "Extractor hood",
                 "Dishwasher",
                 "Washing machine"
             ]
         },
         {
+            id: "freestanding",
             title: "Freestanding",
             items: [
                 "Fridge & freezer",
                 "Hob",
                 "Extractor hood",
                 "Microwave oven",
-                "Use your own",
-                "Wine coolers"
+                "Wine coolers",
+                "Multicooker",
+                "Use your own"
             ]
         }
     ]
@@ -175,7 +202,8 @@ export function MakeItYoursToolbar() {
             items: [
                 "Interior organizers",
                 "Kitchen installation",
-                "Smart lighting"
+                "Smart lighting",
+                "Child safety"
             ]
         }
     ]
@@ -239,6 +267,7 @@ export function MakeItYoursToolbar() {
                                 setShowCabinetsMenu(!showCabinetsMenu)
                                 setShowCabinetsPanel(false)
                                 setShowAppliancesMenu(false)
+                                setShowAppliancesPanel(false)
                                 setShowKitchenExtrasMenu(false)
                                 setShowKitchenExtrasPanel(false)
                                 setShowDiningMenu(false)
@@ -292,6 +321,7 @@ export function MakeItYoursToolbar() {
                             className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
                             onClick={() => {
                                 setShowAppliancesMenu(!showAppliancesMenu)
+                                setShowAppliancesPanel(false)
                                 setShowCabinetsMenu(false)
                                 setShowCabinetsPanel(false)
                                 setShowKitchenExtrasMenu(false)
@@ -300,7 +330,7 @@ export function MakeItYoursToolbar() {
                                 setShowDiningPanel(false)
                             }}
                         >
-                            <div className={`border ${showAppliancesMenu ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
+                            <div className={`border ${showAppliancesMenu || showAppliancesPanel ? 'border-[#0058a3] bg-[#0058a3]/5' : 'border-[#dfdfdf]'} p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5`}>
                                 <Image
                                     src="/icons/appliances.png"
                                     alt="Appliances"
@@ -309,7 +339,7 @@ export function MakeItYoursToolbar() {
                                     className="h-8 w-8"
                                 />
                             </div>
-                            <span className={`text-[15px] font-medium ${showAppliancesMenu ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Appliances</span>
+                            <span className={`text-[15px] font-medium ${showAppliancesMenu || showAppliancesPanel ? 'text-[#0058a3]' : 'group-hover:text-[#0058a3]'}`}>Appliances</span>
                         </Button>
 
                         {/* APPLIANCES DROPDOWN MENU */}
@@ -328,6 +358,7 @@ export function MakeItYoursToolbar() {
                                                 {category.items.map((item, itemIndex) => (
                                                     <button
                                                         key={itemIndex}
+                                                        onClick={() => openApplianceCategory(category.id, item)}
                                                         className="text-left text-[13px] text-gray-700 hover:text-[#0058a3] hover:underline py-0.5"
                                                     >
                                                         {item}
@@ -355,6 +386,7 @@ export function MakeItYoursToolbar() {
                                 setShowCabinetsMenu(false)
                                 setShowCabinetsPanel(false)
                                 setShowAppliancesMenu(false)
+                                setShowAppliancesPanel(false)
                                 setShowKitchenExtrasMenu(false)
                                 setShowKitchenExtrasPanel(false)
                                 setShowDiningPanel(false)
@@ -411,6 +443,7 @@ export function MakeItYoursToolbar() {
                                 setShowCabinetsMenu(false)
                                 setShowCabinetsPanel(false)
                                 setShowAppliancesMenu(false)
+                                setShowAppliancesPanel(false)
                                 setShowDiningMenu(false)
                                 setShowDiningPanel(false)
                             }}
@@ -465,6 +498,7 @@ export function MakeItYoursToolbar() {
                 <div className="flex items-center gap-1">
                     <Button variant="ghost"
                         className="group flex flex-col items-center justify-center gap-2 h-auto py-2 px-2 hover:bg-transparent rounded-none"
+                        onClick={() => setShowSearchPanel(true)}
                     >
                         <div className="border border-[#dfdfdf] p-3 rounded-sm w-14 h-14 flex items-center justify-center hover:border-[#0058a3] hover:bg-[#0058a3]/5">
                             <Image
@@ -544,10 +578,23 @@ export function MakeItYoursToolbar() {
             {/* RIGHT SIDE */}
             <div className="flex items-center gap-8 pr-4">
                 <div className="flex flex-col items-end">
-                    <span className="text-sm">My Wasa kitchen</span>
+                    <button
+                        type="button"
+                        onClick={() => setShowProductList(true)}
+                        className="text-sm hover:text-[#0058a3] hover:underline"
+                    >
+                        My Wasa kitchen ({placedItems.length})
+                    </button>
                     <div className="flex items-center gap-2">
-                        <span className="text-lg font-bold">€0.00</span>
-                        <Info className="h-4 w-4 cursor-pointer" />
+                        <button
+                            type="button"
+                            onClick={() => setShowPriceBreakdown(true)}
+                            className="text-lg font-bold hover:text-[#0058a3]"
+                            title="Show price breakdown"
+                        >
+                            {formatPrice(calculateTotal(placedItems))}
+                        </button>
+                        <Info className="h-4 w-4 cursor-pointer" onClick={() => setShowPriceBreakdown(true)} />
                     </div>
                 </div>
 
@@ -591,6 +638,18 @@ export function MakeItYoursToolbar() {
                     onClose={() => {
                         setShowKitchenExtrasPanel(false)
                         setKitchenExtrasFilter(null)
+                    }}
+                />
+            )}
+
+            {showAppliancesPanel && applianceFilter && (
+                <AppliancesPanel
+                    key={`${applianceFilter.category}-${applianceFilter.subcategory}`}
+                    initialCategory={applianceFilter.category}
+                    initialSubcategory={applianceFilter.subcategory}
+                    onClose={() => {
+                        setShowAppliancesPanel(false)
+                        setApplianceFilter(null)
                     }}
                 />
             )}

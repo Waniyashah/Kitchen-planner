@@ -1,12 +1,13 @@
 import { CABINET_PRODUCTS, type CabinetProduct } from "@/lib/cabinet-catalog"
 import { DINING_PRODUCTS, type DiningProduct } from "@/lib/dining-catalog"
 import { KITCHEN_EXTRAS_PRODUCTS, type KitchenExtraProduct } from "@/lib/kitchen-extras-catalog"
+import { APPLIANCE_PRODUCTS, type ApplianceProduct } from "@/lib/appliance-catalog"
 import type { PlacedItem } from "@/lib/planner-store"
 
-export type AnyProduct = CabinetProduct | DiningProduct | KitchenExtraProduct
+export type AnyProduct = CabinetProduct | DiningProduct | KitchenExtraProduct | ApplianceProduct
 
 const PRODUCTS_BY_REF = new Map<string, AnyProduct>(
-  [...CABINET_PRODUCTS, ...DINING_PRODUCTS, ...KITCHEN_EXTRAS_PRODUCTS].map((p) => [p.id, p]),
+  [...CABINET_PRODUCTS, ...DINING_PRODUCTS, ...KITCHEN_EXTRAS_PRODUCTS, ...APPLIANCE_PRODUCTS].map((p) => [p.id, p]),
 )
 
 export function getProductByRef(ref?: string): AnyProduct | undefined {

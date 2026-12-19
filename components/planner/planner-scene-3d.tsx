@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
-import { OrbitControls, useTexture } from "@react-three/drei"
+import { Edges, Line, OrbitControls, useTexture } from "@react-three/drei"
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib"
 import * as THREE from "three"
 import {
@@ -22,13 +22,19 @@ import {
   type CameraAction,
   type PlacedItem,
   type Room,
+  type SlopedCeiling,
   type ViewMode,
+  type WaterSupply,
 } from "@/lib/planner-store"
 import {
   getRoomEdgesMm,
   getRoomPolygonMm,
   pointInPolygonMm,
+  resolveSlopeEdge,
+  slopeDistanceMm,
+  slopeStripPolygonMm,
   snap,
+  wallTopProfileMm,
   type EdgeMm,
   type PointMm,
 } from "@/lib/room-geometry"
@@ -121,12 +127,55 @@ function RoomFloor({ room }: { room: Room }) {
   )
 }
 
-function WallMesh({ edge, wallHeight }: { edge: EdgeMm; wallHeight: number }) {
+function WallMesh({
+  edge,
+  edges,
+  room,
+  ceilings,
+}: {
+  edge: EdgeMm
+  edges: EdgeMm[]
+  room: Room
+  ceilings: SlopedCeiling[]
+}) {
   const group = useRef<THREE.Group>(null)
   const { camera } = useThree()
   const length = edge.length / 1000
   const mx = (edge.start.x + edge.end.x) / 2000
   const mz = (edge.start.y + edge.end.y) / 2000
+  const wallHeight = Math.max(0.4, (room.ceilingHeight ?? 2500) / 1000)
+  const hasSlope = ceilings.length > 0
+
+  // With a sloped ceiling the wall follows the roof line: the wall under the
+  // slope is just a knee wall and the adjacent walls are cut diagonally where
+  // the slope rises to the full ceiling height.
+  const geometry = useMemo(() => {
+    if (!hasSlope) return null
+    const ceilingHeight = Math.max(400, room.ceilingHeight ?? 2500)
+    const profile = wallTopProfileMm(
+      edge,
+      edges,
+      ceilings,
+      ceilingHeight,
+      WALL_THICKNESS_M * 1000,
+    )
+    const shape = new THREE.Shape()
+    shape.moveTo(-length / 2, 0)
+    for (const point of profile) {
+      shape.lineTo(-length / 2 + point.t * length, Math.max(0.05, point.height / 1000))
+    }
+    shape.lineTo(length / 2, 0)
+    shape.closePath()
+    const extruded = new THREE.ExtrudeGeometry(shape, {
+      depth: WALL_THICKNESS_M,
+      bevelEnabled: false,
+      curveSegments: 1,
+    })
+    extruded.translate(0, 0, -WALL_THICKNESS_M / 2)
+    return extruded
+  }, [hasSlope, edge, edges, ceilings, room.ceilingHeight, length])
+
+  useEffect(() => () => geometry?.dispose(), [geometry])
 
   // IKEA hides walls that sit between the camera and the room, so the
   // interior stays visible from every orbit angle.
@@ -137,12 +186,18 @@ function WallMesh({ edge, wallHeight }: { edge: EdgeMm; wallHeight: number }) {
   })
 
   return (
-    <group ref={group} position={[mx, wallHeight / 2, mz]} rotation={[0, wallAngle(edge), 0]}>
-      <mesh castShadow receiveShadow>
-        <boxGeometry args={[length, wallHeight, WALL_THICKNESS_M]} />
-        <meshStandardMaterial color="#cfcfcf" roughness={0.95} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0, -wallHeight / 2 + 0.06, WALL_THICKNESS_M / 2 + 0.012]}>
+    <group ref={group} position={[mx, 0, mz]} rotation={[0, wallAngle(edge), 0]}>
+      {geometry ? (
+        <mesh geometry={geometry} castShadow receiveShadow>
+          <meshStandardMaterial color="#cfcfcf" roughness={0.95} side={THREE.DoubleSide} />
+        </mesh>
+      ) : (
+        <mesh position={[0, wallHeight / 2, 0]} castShadow receiveShadow>
+          <boxGeometry args={[length, wallHeight, WALL_THICKNESS_M]} />
+          <meshStandardMaterial color="#cfcfcf" roughness={0.95} side={THREE.DoubleSide} />
+        </mesh>
+      )}
+      <mesh position={[0, 0.06, WALL_THICKNESS_M / 2 + 0.012]}>
         <boxGeometry args={[length, 0.12, 0.024]} />
         <meshStandardMaterial color="#b8b8b8" roughness={0.9} />
       </mesh>
@@ -151,17 +206,219 @@ function WallMesh({ edge, wallHeight }: { edge: EdgeMm; wallHeight: number }) {
 }
 
 function RoomWalls({ room, edges }: { room: Room; edges: EdgeMm[] }) {
-  const wallHeight = room.ceilingHeight / 1000
+  const ceilings = usePlannerStore((state) => state.slopedCeilings)
   return (
     <>
       {edges.map((edge) => (
-        <WallMesh key={edge.index} edge={edge} wallHeight={wallHeight} />
+        <WallMesh key={edge.index} edge={edge} edges={edges} room={room} ceilings={ceilings} />
       ))}
     </>
   )
 }
 
-function RoomOpenings({ items, edges }: { items: PlacedItem[]; edges: EdgeMm[] }) {
+type OpeningKind =
+  | "double-window"
+  | "single-window"
+  | "fixed-window"
+  | "roof-window"
+  | "double-door"
+  | "patio-door"
+  | "simple-door"
+  | "wall-opening"
+
+const OPENING_FRAME = new THREE.MeshStandardMaterial({ color: "#f5f4f0", roughness: 0.6 })
+const OPENING_LEAF = new THREE.MeshStandardMaterial({ color: "#ece9e2", roughness: 0.5 })
+const OPENING_GLASS = new THREE.MeshPhysicalMaterial({
+  color: "#cfe3ef",
+  transparent: true,
+  opacity: 0.62,
+  roughness: 0.08,
+  metalness: 0.02,
+  depthWrite: false,
+})
+const OPENING_HANDLE = new THREE.MeshStandardMaterial({ color: "#9aa0a4", metalness: 0.8, roughness: 0.3 })
+const OPENING_ARC = "#a0a8ad"
+
+function openingKind(type: string): OpeningKind {
+  const label = type.toLowerCase()
+  if (label.includes("roof")) return "roof-window"
+  if (label.includes("window")) {
+    if (label.includes("non") || label.includes("fixed")) return "fixed-window"
+    if (label.includes("double")) return "double-window"
+    return "single-window"
+  }
+  if (label.includes("door")) {
+    if (label.includes("double")) return "double-door"
+    if (label.includes("patio")) return "patio-door"
+    return "simple-door"
+  }
+  return "wall-opening"
+}
+
+function FrameBars({
+  width,
+  height,
+  bar,
+  bottom = true,
+}: {
+  width: number
+  height: number
+  bar: number
+  bottom?: boolean
+}) {
+  const z = 0.026
+  return (
+    <group>
+      <mesh position={[-width / 2 + bar / 2, 0, z]} material={OPENING_FRAME} castShadow>
+        <boxGeometry args={[bar, height, 0.045]} />
+      </mesh>
+      <mesh position={[width / 2 - bar / 2, 0, z]} material={OPENING_FRAME} castShadow>
+        <boxGeometry args={[bar, height, 0.045]} />
+      </mesh>
+      <mesh position={[0, height / 2 - bar / 2, z]} material={OPENING_FRAME} castShadow>
+        <boxGeometry args={[width, bar, 0.045]} />
+      </mesh>
+      {bottom && (
+        <mesh position={[0, -height / 2 + bar / 2, z]} material={OPENING_FRAME} castShadow>
+          <boxGeometry args={[width, bar, 0.045]} />
+        </mesh>
+      )}
+    </group>
+  )
+}
+
+function GlassPane({ x, y, width, height }: { x: number; y: number; width: number; height: number }) {
+  return (
+    <mesh position={[x, y, 0.012]} material={OPENING_GLASS}>
+      <boxGeometry args={[width, height, 0.012]} />
+    </mesh>
+  )
+}
+
+function SwingArc({
+  hingeX,
+  hingeY,
+  radius,
+  flip = false,
+}: {
+  hingeX: number
+  hingeY: number
+  radius: number
+  flip?: boolean
+}) {
+  const dir = flip ? -1 : 1
+  const z = 0.055
+  const points: [number, number, number][] = Array.from({ length: 17 }, (_, index) => {
+    const angle = (index / 16) * (Math.PI / 2)
+    return [hingeX + dir * Math.cos(angle) * radius, hingeY + Math.sin(angle) * radius, z]
+  })
+  return (
+    <group>
+      <Line points={points} color={OPENING_ARC} lineWidth={1} />
+      <Line points={[[hingeX, hingeY, z], [hingeX + dir * radius, hingeY, z]]} color={OPENING_ARC} lineWidth={1} />
+      <Line points={[[hingeX, hingeY, z], [hingeX, hingeY + radius, z]]} color={OPENING_ARC} lineWidth={1} />
+    </group>
+  )
+}
+
+function DoorLeaf({ x, width, height }: { x: number; width: number; height: number }) {
+  return (
+    <group position={[x, 0, 0.026]}>
+      <mesh material={OPENING_LEAF} castShadow receiveShadow>
+        <boxGeometry args={[width, height - 0.02, 0.03]} />
+      </mesh>
+      <mesh position={[0, height * 0.06, 0.018]} material={OPENING_FRAME}>
+        <boxGeometry args={[width * 0.78, height * 0.5, 0.004]} />
+      </mesh>
+      <mesh position={[width * 0.36, 0, 0.024]} material={OPENING_HANDLE} castShadow>
+        <boxGeometry args={[0.022, 0.1, 0.018]} />
+      </mesh>
+    </group>
+  )
+}
+
+function OpeningBody({ kind, width, height }: { kind: OpeningKind; width: number; height: number }) {
+  const bar = 0.055
+  const innerWidth = Math.max(0.06, width - bar * 2)
+  const innerHeight = Math.max(0.06, height - bar * 2)
+
+  if (kind === "wall-opening") {
+    return <FrameBars width={width} height={height} bar={bar} bottom={false} />
+  }
+
+  if (kind === "double-window") {
+    const paneWidth = Math.max(0.03, (innerWidth - bar) / 2)
+    const offset = (paneWidth + bar) / 2
+    return (
+      <group>
+        <FrameBars width={width} height={height} bar={bar} />
+        <mesh position={[0, 0, 0.026]} material={OPENING_FRAME} castShadow>
+          <boxGeometry args={[bar, innerHeight, 0.045]} />
+        </mesh>
+        <GlassPane x={-offset} y={0} width={paneWidth} height={innerHeight} />
+        <GlassPane x={offset} y={0} width={paneWidth} height={innerHeight} />
+        <SwingArc hingeX={-innerWidth / 2} hingeY={-innerHeight / 2} radius={paneWidth} />
+        <SwingArc hingeX={bar / 2} hingeY={-innerHeight / 2} radius={paneWidth} />
+      </group>
+    )
+  }
+
+  if (kind === "double-door") {
+    const leafWidth = innerWidth / 2
+    return (
+      <group>
+        <FrameBars width={width} height={height} bar={bar} bottom={false} />
+        <DoorLeaf x={-leafWidth / 2} width={leafWidth} height={innerHeight} />
+        <DoorLeaf x={leafWidth / 2} width={leafWidth} height={innerHeight} />
+        <SwingArc hingeX={-innerWidth / 2} hingeY={-innerHeight / 2} radius={leafWidth} />
+        <SwingArc hingeX={innerWidth / 2} hingeY={-innerHeight / 2} radius={leafWidth} flip />
+      </group>
+    )
+  }
+
+  if (kind === "patio-door") {
+    const paneWidth = Math.max(0.03, (innerWidth - bar) / 2)
+    const offset = (paneWidth + bar) / 2
+    return (
+      <group>
+        <FrameBars width={width} height={height} bar={bar} bottom={false} />
+        <mesh position={[0, 0, 0.026]} material={OPENING_FRAME} castShadow>
+          <boxGeometry args={[bar, innerHeight, 0.045]} />
+        </mesh>
+        <GlassPane x={-offset} y={0} width={paneWidth} height={innerHeight} />
+        <GlassPane x={offset} y={0} width={paneWidth} height={innerHeight} />
+        <mesh position={[-bar / 2, 0, 0.026]} material={OPENING_HANDLE} castShadow>
+          <boxGeometry args={[0.016, 0.28, 0.02]} />
+        </mesh>
+        <SwingArc hingeX={innerWidth / 2} hingeY={-innerHeight / 2} radius={innerWidth} flip />
+      </group>
+    )
+  }
+
+  const isFixed = kind === "fixed-window"
+  return (
+    <group>
+      <FrameBars width={width} height={height} bar={bar} bottom={kind.includes("window")} />
+      <GlassPane x={0} y={0} width={innerWidth} height={innerHeight} />
+      {kind === "roof-window" && (
+        <mesh position={[0, 0, 0.026]} material={OPENING_FRAME} castShadow>
+          <boxGeometry args={[innerWidth, bar * 0.6, 0.04]} />
+        </mesh>
+      )}
+      {kind === "simple-door" && <DoorLeaf x={0} width={innerWidth} height={innerHeight} />}
+      {!isFixed && <SwingArc hingeX={-innerWidth / 2} hingeY={-innerHeight / 2} radius={innerWidth} />}
+    </group>
+  )
+}
+
+interface RoomOpeningsProps {
+  items: PlacedItem[]
+  edges: EdgeMm[]
+  selectedItemId: string | null
+  onBeginDrag: (item: PlacedItem, event: ThreeEvent<PointerEvent>) => void
+}
+
+function RoomOpenings({ items, edges, selectedItemId, onBeginDrag }: RoomOpeningsProps) {
   const openings = items.filter(isOpeningItem)
 
   return (
@@ -174,32 +431,27 @@ function RoomOpenings({ items, edges }: { items: PlacedItem[]; edges: EdgeMm[] }
         const offset = WALL_THICKNESS_M / 2 + 0.02
         const px = along / 1000 + edge.nx * offset
         const pz = across / 1000 + edge.ny * offset
-        const width = item.width / 1000
-        const height = getItemHeightMm(item) / 1000
+        const width = Math.max(0.05, item.width / 1000)
+        const height = Math.max(0.05, getItemHeightMm(item) / 1000)
         const elevation = getDefaultElevationMm(item) / 1000
-        const isWindow = item.type.toLowerCase().includes("window")
+        const kind = openingKind(item.type)
 
         return (
-          <group key={item.id} position={[px, elevation + height / 2, pz]} rotation={[0, wallAngle(edge), 0]}>
+          <group
+            key={item.id}
+            position={[px, elevation + height / 2, pz]}
+            rotation={[0, wallAngle(edge), 0]}
+            onPointerDown={(event) => {
+              event.stopPropagation()
+              onBeginDrag(item, event)
+            }}
+          >
+            <OpeningBody kind={kind} width={width} height={height} />
             <mesh>
-              <boxGeometry args={[width, height, 0.05]} />
-              <meshStandardMaterial color="#f6f6f6" roughness={0.7} />
+              <boxGeometry args={[width, height, 0.06]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+              {selectedItemId === item.id && <Edges scale={1.004} color="#00a5a8" />}
             </mesh>
-            <mesh position={[0, 0, 0.032]}>
-              <boxGeometry args={[Math.max(0.05, width - 0.09), Math.max(0.05, height - 0.09), 0.02]} />
-              <meshStandardMaterial
-                color={isWindow ? "#bcd8e8" : "#e4e4e4"}
-                transparent={isWindow}
-                opacity={isWindow ? 0.72 : 1}
-                roughness={0.25}
-              />
-            </mesh>
-            {isWindow && (
-              <mesh position={[0, 0, 0.045]}>
-                <boxGeometry args={[0.025, Math.max(0.05, height - 0.09), 0.01]} />
-                <meshStandardMaterial color="#f6f6f6" />
-              </mesh>
-            )}
           </group>
         )
       })}
@@ -207,7 +459,153 @@ function RoomOpenings({ items, edges }: { items: PlacedItem[]; edges: EdgeMm[] }
   )
 }
 
-/* --------------------------------------------------------------- items --- */
+/* ------------------------------------------------- structural elements --- */
+
+const SEGMENT_WALL = new THREE.MeshStandardMaterial({ color: "#cfcfcf", roughness: 0.95 })
+const SEGMENT_LINE = new THREE.MeshStandardMaterial({ color: "#9ca3af", roughness: 0.9 })
+const WATER_MARKER = new THREE.MeshStandardMaterial({ color: "#2f80ed", roughness: 0.4, metalness: 0.1 })
+const SLOPE_SURFACE = new THREE.MeshStandardMaterial({
+  color: "#e4e2dc",
+  roughness: 0.9,
+  side: THREE.DoubleSide,
+})
+
+function StructuralSegments({ items, room }: { items: PlacedItem[]; room: Room }) {
+  const segments = items.filter((item) => item.type === "wall-segment" || item.type === "separation-line")
+  const wallHeight = Math.max(0.4, (room.ceilingHeight ?? 2500) / 1000)
+
+  return (
+    <group>
+      {segments.map((item) => {
+        const isWall = item.type === "wall-segment"
+        const length = Math.max(0.01, item.width / 1000)
+        const height = isWall ? wallHeight : 0.02
+        const thickness = isWall ? WALL_THICKNESS_M : 0.02
+        return (
+          <mesh
+            key={item.id}
+            position={[item.x / 1000, height / 2, item.y / 1000]}
+            rotation={[0, (-item.rotation * Math.PI) / 180, 0]}
+            material={isWall ? SEGMENT_WALL : SEGMENT_LINE}
+            castShadow={isWall}
+            receiveShadow
+          >
+            <boxGeometry args={[length, height, thickness]} />
+          </mesh>
+        )
+      })}
+    </group>
+  )
+}
+
+function WaterSupplyMarkers() {
+  const waterSupplies = usePlannerStore((state) => state.waterSupplies)
+  return (
+    <group>
+      {waterSupplies.map((supply: WaterSupply) => (
+        <group key={supply.id} position={[supply.x / 1000, 0.09, supply.y / 1000]}>
+          <mesh material={WATER_MARKER} castShadow>
+            <cylinderGeometry args={[0.035, 0.045, 0.18, 16]} />
+          </mesh>
+          <mesh position={[0, 0.1, 0]} rotation={[-Math.PI / 2, 0, 0]} material={WATER_MARKER}>
+            <torusGeometry args={[0.05, 0.008, 8, 20]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function SlopedCeilingMesh({
+  ceiling,
+  edges,
+  polygon,
+  room,
+}: {
+  ceiling: SlopedCeiling
+  edges: EdgeMm[]
+  polygon: PointMm[]
+  room: Room
+}) {
+  const geometry = useMemo(() => {
+    const edge = resolveSlopeEdge(edges, ceiling.wallId)
+    if (!edge) return null
+
+    const ceilingHeight = Math.max(400, room.ceilingHeight ?? 2500)
+    const a = THREE.MathUtils.clamp(
+      Number.isFinite(Number(ceiling.a)) ? Number(ceiling.a) : ceilingHeight - 600,
+      200,
+      ceilingHeight,
+    )
+    const b = Math.max(100, Number.isFinite(Number(ceiling.b)) ? Number(ceiling.b) : 1400)
+    const strip = slopeStripPolygonMm(polygon, edges, ceiling.wallId, b)
+    if (strip.length < 3) return null
+
+    // Roof surface covering the strip between the knee wall and the offset
+    // line `b` inside the room, rising from `a` at the wall to the full
+    // ceiling height at distance `b`.
+    const shape = new THREE.Shape()
+    strip.forEach((point, index) => {
+      if (index === 0) shape.moveTo(point.x / 1000, point.y / 1000)
+      else shape.lineTo(point.x / 1000, point.y / 1000)
+    })
+    shape.closePath()
+    const slope = new THREE.ShapeGeometry(shape)
+    slope.rotateX(Math.PI / 2)
+    const position = slope.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < position.count; i++) {
+      const point = { x: position.getX(i) * 1000, y: position.getZ(i) * 1000 }
+      const distance = slopeDistanceMm(edge, point)
+      const t = THREE.MathUtils.clamp(distance / b, 0, 1)
+      position.setY(i, (a + t * (ceilingHeight - a)) / 1000)
+    }
+    position.needsUpdate = true
+    slope.computeVertexNormals()
+    return slope
+  }, [ceiling, edges, polygon, room.ceilingHeight])
+
+  useEffect(() => () => geometry?.dispose(), [geometry])
+
+  // Hide the roof strip together with its wall when the camera sits outside
+  // that wall, so the interior stays visible from every orbit angle (same
+  // rule the walls use). Without this a slope on the near wall would cover
+  // the whole room like a lid.
+  const group = useRef<THREE.Group>(null)
+  const { camera } = useThree()
+  const slopeEdge = useMemo(() => resolveSlopeEdge(edges, ceiling.wallId), [edges, ceiling.wallId])
+  const midX = slopeEdge ? (slopeEdge.start.x + slopeEdge.end.x) / 2000 : 0
+  const midZ = slopeEdge ? (slopeEdge.start.y + slopeEdge.end.y) / 2000 : 0
+  useFrame(() => {
+    if (!group.current || !slopeEdge) return
+    const dot = (camera.position.x - midX) * slopeEdge.nx + (camera.position.z - midZ) * slopeEdge.ny
+    group.current.visible = dot > -0.08
+  })
+
+  if (!geometry) return null
+  return (
+    <group ref={group}>
+      <mesh geometry={geometry} material={SLOPE_SURFACE} receiveShadow />
+    </group>
+  )
+}
+
+function SlopedCeilings({ edges, room }: { edges: EdgeMm[]; room: Room }) {
+  const slopedCeilings = usePlannerStore((state) => state.slopedCeilings)
+  const polygon = useMemo(() => getRoomPolygonMm(room), [room])
+  return (
+    <group>
+      {slopedCeilings.map((ceiling) => (
+        <SlopedCeilingMesh
+          key={ceiling.id}
+          ceiling={ceiling}
+          edges={edges}
+          polygon={polygon}
+          room={room}
+        />
+      ))}
+    </group>
+  )
+}
 
 /* -------------------------------------------------------------- camera --- */
 
@@ -494,6 +892,7 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       event.preventDefault()
       const type = event.dataTransfer?.getData("itemType")
       if (!type) return
+      if (type.toLowerCase().includes("roof window") && usePlannerStore.getState().slopedCeilings.length === 0) return
       const rect = canvas.getBoundingClientRect()
       const pointer = new THREE.Vector2(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -554,7 +953,15 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       <Suspense fallback={null}>
         <RoomFloor room={room} />
         <RoomWalls room={room} edges={edges} />
-        <RoomOpenings items={placedItems} edges={edges} />
+        <RoomOpenings
+          items={placedItems}
+          edges={edges}
+          selectedItemId={selectedItemId}
+          onBeginDrag={beginDrag}
+        />
+        <StructuralSegments items={placedItems} room={room} />
+        <WaterSupplyMarkers />
+        <SlopedCeilings edges={edges} room={room} />
         {placedItems
           .filter((item) => !isOpeningItem(item) && item.type !== "wall-segment" && item.type !== "separation-line")
           .map((item) => (

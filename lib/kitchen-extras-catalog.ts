@@ -5,11 +5,8 @@ export interface KitchenExtraProduct {
   name: string
   category: KitchenExtrasCategory
   subcategory: string
-  /** Public path of the product image extracted from the kitchen extras asset zip. */
   image: string
-  /** Human readable dimensions, e.g. "60×40×85 cm". */
   sizeLabel: string
-  /** Footprint used when the product is placed in the planner (millimetres). */
   widthMm: number
   depthMm: number
   heightMm: number
@@ -24,102 +21,138 @@ export const KITCHEN_EXTRAS_CATEGORIES: Array<{ id: KitchenExtrasCategory; label
 
 export const KITCHEN_EXTRAS_PLACEHOLDER_IMAGE = "/images/kitchen-extras/placeholder.svg"
 
-type KitchenExtrasSeed = [
-  id: string,
-  name: string,
-  category: KitchenExtrasCategory,
-  subcategory: string,
-  image: string,
-  widthMm: number,
-  depthMm: number,
-  heightMm: number,
+type S = [id: string, name: string, category: KitchenExtrasCategory, subcategory: string, image: string, w: number, d: number, h: number]
+
+const S: S[] = [
+  ["kx-complementary-interior-organizers-512", "Interior organiser", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-1", "Interior organiser (1)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-1.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-2", "Interior organiser (2)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-2.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-3", "Interior organiser (3)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-3.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-4", "Interior organiser (4)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-4.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-5", "Interior organiser (5)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-5.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-6", "Interior organiser (6)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-6.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-7", "Interior organiser (7)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-7.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-8", "Interior organiser (8)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-8.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-9", "Interior organiser (9)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-9.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-10", "Interior organiser (10)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-10.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-11", "Interior organiser (11)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-11.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-12", "Interior organiser (12)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-12.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-2-v2", "Interior organiser (2-v2)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-2-v2.jpg", 500, 300, 60],
+  ["kx-complementary-interior-organizers-512-3-v2", "Interior organiser (3-v2)", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-3-v2.jpg", 500, 300, 60],
+  ["kx-complementary-kitchen-installation-512", "Installation accessory", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512.jpg", 400, 100, 30],
+  ["kx-complementary-kitchen-installation-512-1", "Installation accessory (1)", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-1.jpg", 400, 100, 30],
+  ["kx-complementary-kitchen-installation-512-2", "Installation accessory (2)", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-2.jpg", 400, 100, 30],
+  ["kx-complementary-kitchen-installation-512-3", "Installation accessory (3)", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-3.jpg", 400, 100, 30],
+  ["kx-complementary-kitchen-installation-512-4", "Installation accessory (4)", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-4.jpg", 400, 100, 30],
+  ["kx-complementary-smart-lighting-512", "Smart lighting", "complementary", "Smart lighting", "/images/kitchen-extras/complementary/smart-lighting/512.jpg", 200, 200, 50],
+  ["kx-complementary-smart-lighting-512-1", "Smart lighting (1)", "complementary", "Smart lighting", "/images/kitchen-extras/complementary/smart-lighting/512-1.jpg", 200, 200, 50],
+  ["kx-complementary-smart-lighting-512-2", "Smart lighting (2)", "complementary", "Smart lighting", "/images/kitchen-extras/complementary/smart-lighting/512-2.jpg", 200, 200, 50],
+  ["kx-extras-freestanding-waste-sorting-512", "Waste sorting bin", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-1", "Waste sorting bin (1)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-1.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-2", "Waste sorting bin (2)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-2.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-3", "Waste sorting bin (3)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-3.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-4", "Waste sorting bin (4)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-4.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-5", "Waste sorting bin (5)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-5.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-6", "Waste sorting bin (6)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-6.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-7", "Waste sorting bin (7)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-7.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-8", "Waste sorting bin (8)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-8.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-9", "Waste sorting bin (9)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-9.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-10", "Waste sorting bin (10)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-10.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-11", "Waste sorting bin (11)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-11.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-12", "Waste sorting bin (12)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-12.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-13", "Waste sorting bin (13)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-13.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-14", "Waste sorting bin (14)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-14.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-15", "Waste sorting bin (15)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-15.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-16", "Waste sorting bin (16)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-16.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-17", "Waste sorting bin (17)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-17.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-18", "Waste sorting bin (18)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-18.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-19", "Waste sorting bin (19)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-19.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-20", "Waste sorting bin (20)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-20.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-256", "Waste sorting bin (compact)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/256.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-256-v2", "Waste sorting bin (v2)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/256-v2.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-1-v2", "Waste sorting bin (1-v2)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-1-v2.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-2-v2", "Waste sorting bin (2-v2)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-2-v2.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-3-v2", "Waste sorting bin (3-v2)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-3-v2.jpg", 350, 350, 500],
+  ["kx-extras-freestanding-waste-sorting-512-v2", "Waste sorting bin (v2)", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-v2.jpg", 350, 350, 500],
+  ["kx-extras-kitchen-accessories-512", "Kitchen accessory", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-1", "Kitchen accessory (1)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-1.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-2", "Kitchen accessory (2)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-2.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-3", "Kitchen accessory (3)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-3.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-4", "Kitchen accessory (4)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-4.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-5", "Kitchen accessory (5)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-5.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-6", "Kitchen accessory (6)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-6.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-7", "Kitchen accessory (7)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-7.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-8", "Kitchen accessory (8)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-8.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-256", "Kitchen accessory (compact)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/256.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-1-v2", "Kitchen accessory (1-v2)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-1-v2.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-2-v2", "Kitchen accessory (2-v2)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-2-v2.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-3-v2", "Kitchen accessory (3-v2)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-3-v2.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-4-v2", "Kitchen accessory (4-v2)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-4-v2.jpg", 400, 250, 20],
+  ["kx-extras-kitchen-accessories-512-v2", "Kitchen accessory (v2)", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-v2.jpg", 400, 250, 20],
+  ["kx-extras-solitaire-kitchen-islands-512", "Kitchen island", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512.jpg", 1200, 600, 900],
+  ["kx-extras-solitaire-kitchen-islands-512-1", "Kitchen island (1)", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-1.jpg", 1200, 600, 900],
+  ["kx-extras-solitaire-kitchen-islands-512-2", "Kitchen island (2)", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-2.jpg", 1200, 600, 900],
+  ["kx-extras-solitaire-kitchen-islands-512-3", "Kitchen island (3)", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-3.jpg", 1200, 600, 900],
+  ["kx-extras-solitaire-kitchen-islands-512-4", "Kitchen island (4)", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-4.jpg", 1200, 600, 900],
+  ["kx-extras-step-stools-ladders-512", "Step stool", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512.jpg", 400, 400, 500],
+  ["kx-extras-step-stools-ladders-512-1", "Step stool (1)", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512-1.jpg", 400, 400, 500],
+  ["kx-extras-step-stools-ladders-512-2", "Step stool (2)", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512-2.jpg", 400, 400, 500],
+  ["kx-extras-step-stools-ladders-256", "Step stool (compact)", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/256.jpg", 400, 400, 500],
+  ["kx-extras-step-stools-ladders-256-1", "Step stool (1)", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/256-1.jpg", 400, 400, 500],
+  ["kx-extras-step-stools-ladders-512-v2", "Step stool (v2)", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512-v2.jpg", 400, 400, 500],
+  ["kx-extras-trolleys-512", "Trolley", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-1", "Trolley (1)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-1.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-2", "Trolley (2)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-2.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-3", "Trolley (3)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-3.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-4", "Trolley (4)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-4.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-5", "Trolley (5)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-5.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-6", "Trolley (6)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-6.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-7", "Trolley (7)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-7.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-8", "Trolley (8)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-8.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-9", "Trolley (9)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-9.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-10", "Trolley (10)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-10.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-11", "Trolley (11)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-11.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-12", "Trolley (12)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-12.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-13", "Trolley (13)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-13.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-1-v2", "Trolley (1-v2)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-1-v2.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-2-v2", "Trolley (2-v2)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-2-v2.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-3-v2", "Trolley (3-v2)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-3-v2.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-4-v2", "Trolley (4-v2)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-4-v2.jpg", 400, 350, 750],
+  ["kx-extras-trolleys-512-v2", "Trolley (v2)", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-v2.jpg", 400, 350, 750],
+  ["kx-extras-wall-shelves-512", "Wall shelf", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-1", "Wall shelf (1)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-1.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-2", "Wall shelf (2)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-2.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-3", "Wall shelf (3)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-3.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-4", "Wall shelf (4)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-4.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-5", "Wall shelf (5)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-5.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-6", "Wall shelf (6)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-6.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-7", "Wall shelf (7)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-7.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-1-v2", "Wall shelf (1-v2)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-1-v2.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-2-v2", "Wall shelf (2-v2)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-2-v2.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-3-v2", "Wall shelf (3-v2)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-3-v2.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-4-v2", "Wall shelf (4-v2)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-4-v2.jpg", 800, 200, 50],
+  ["kx-extras-wall-shelves-512-v2", "Wall shelf (v2)", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-v2.jpg", 800, 200, 50],
+  ["kx-wall-organisers-hultarp-series-512", "HULTARP organiser", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512.jpg", 600, 50, 50],
+  ["kx-wall-organisers-hultarp-series-512-1", "HULTARP organiser (1)", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512-1.jpg", 600, 50, 50],
+  ["kx-wall-organisers-hultarp-series-512-2", "HULTARP organiser (2)", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512-2.jpg", 600, 50, 50],
+  ["kx-wall-organisers-hultarp-series-512-3", "HULTARP organiser (3)", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512-3.jpg", 600, 50, 50],
+  ["kx-wall-organisers-hultarp-series-256", "HULTARP organiser (compact)", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/256.jpg", 600, 50, 50],
+  ["kx-wall-organisers-kungsfors-series-512", "KUNGSFORS organiser", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-1", "KUNGSFORS organiser (1)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-1.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-2", "KUNGSFORS organiser (2)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-2.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-3", "KUNGSFORS organiser (3)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-3.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-4", "KUNGSFORS organiser (4)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-4.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-256", "KUNGSFORS organiser (compact)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/256.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-2-v2", "KUNGSFORS organiser (2-v2)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-2-v2.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-3-v2", "KUNGSFORS organiser (3-v2)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-3-v2.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-4-v2", "KUNGSFORS organiser (4-v2)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-4-v2.jpg", 600, 200, 100],
+  ["kx-wall-organisers-kungsfors-series-512-v2", "KUNGSFORS organiser (v2)", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-v2.jpg", 600, 200, 100],
+  ["kx-child-safety", "Child safety gate", "complementary", "Child safety", "/images/kitchen-extras/complementary/interior-organizers/512.jpg", 400, 100, 400],
+
 ]
 
-/**
- * One product per unique 512px product image in the kitchen extras asset zip.
- * Exact duplicate images are included only once.
- */
-const KITCHEN_EXTRAS_SEED: KitchenExtrasSeed[] = [
-  // Complementary items — interior organizers
-  ["kx-cutlery-tray-grey", "Cutlery tray, grey", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-1.jpg", 500, 300, 60],
-  ["kx-pot-lid-holder-black", "Pot lid holder, black", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-2.jpg", 200, 200, 300],
-  ["kx-pot-lid-holder-black-2", "Pot lid holder, black", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-3.jpg", 200, 200, 300],
-  ["kx-plate-rack-wire", "Plate rack, wire", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512-4.jpg", 300, 200, 250],
-  ["kx-cutlery-tray-green", "Cutlery tray, green", "complementary", "Interior organizers", "/images/kitchen-extras/complementary/interior-organizers/512.jpg", 500, 300, 60],
-
-  // Complementary items — kitchen installation
-  ["kx-sealing-strip-white", "Sealing strip, white", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-1.jpg", 600, 20, 20],
-  ["kx-installation-accessory-white", "Installation accessory, white", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-2.jpg", 150, 100, 50],
-  ["kx-ventilation-grille-grey", "Ventilation grille, grey", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-3.jpg", 400, 100, 20],
-  ["kx-mounting-bracket-metal", "Mounting bracket, metal", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512-4.jpg", 80, 250, 20],
-  ["kx-spirit-level-orange", "Spirit level, orange", "complementary", "Kitchen installation", "/images/kitchen-extras/complementary/kitchen-installation/512.jpg", 400, 20, 20],
-
-  // Complementary items — smart lighting
-  ["kx-batteries-4-pack", "Rechargeable batteries, 4-pack", "complementary", "Smart lighting", "/images/kitchen-extras/complementary/smart-lighting/512-1.jpg", 50, 50, 20],
-  ["kx-lighting-cable-white", "Lighting cable, white", "complementary", "Smart lighting", "/images/kitchen-extras/complementary/smart-lighting/512-2.jpg", 200, 200, 30],
-  ["kx-smart-lamp-white", "Smart lamp, white", "complementary", "Smart lighting", "/images/kitchen-extras/complementary/smart-lighting/512.jpg", 200, 200, 50],
-
-  // Extras — freestanding waste sorting
-  ["kx-waste-bin-dark-grey", "Waste bin, dark grey", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-1.jpg", 350, 350, 500],
-  ["kx-pedal-bin-green", "Pedal bin, green", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-2.jpg", 300, 300, 500],
-  ["kx-pedal-bin-green-2", "Pedal bin, green", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512-3.jpg", 300, 300, 500],
-  ["kx-waste-sorting-bin-green", "Waste sorting bin, green", "extras", "Freestanding Waste Sorting", "/images/kitchen-extras/extras/freestanding-waste-sorting/512.jpg", 450, 300, 400],
-
-  // Extras — kitchen accessories
-  ["kx-cutting-board-bamboo", "Cutting board, bamboo", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-1.jpg", 400, 250, 20],
-  ["kx-cutting-board-handle-bamboo", "Cutting board with handle, bamboo", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-2.jpg", 450, 200, 20],
-  ["kx-storage-jar-ceramic", "Storage jar, ceramic", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-3.jpg", 150, 150, 200],
-  ["kx-storage-jar-ceramic-2", "Storage jar, ceramic", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512-4.jpg", 150, 150, 200],
-  ["kx-cutting-board-bamboo-2", "Cutting board, bamboo", "extras", "Kitchen accessories", "/images/kitchen-extras/extras/kitchen-accessories/512.jpg", 400, 250, 20],
-
-  // Extras — solitaire kitchen islands
-  ["kx-island-stainless", "Kitchen island, stainless steel", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-1.jpg", 1200, 600, 900],
-  ["kx-island-white-oak", "Kitchen island, white/oak", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-2.jpg", 1200, 600, 900],
-  ["kx-island-black-oak", "Kitchen island, black/oak", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-3.jpg", 1200, 600, 900],
-  ["kx-island-black-oak-2", "Kitchen island, black/oak", "extras", "Solitaire kitchen islands", "/images/kitchen-extras/extras/solitaire-kitchen-islands/512-4.jpg", 1200, 600, 900],
-
-  // Extras — step stools & ladders
-  ["kx-step-stool-oak", "Step stool, oak", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512-1.jpg", 400, 400, 500],
-  ["kx-step-stool-black", "Step stool, black", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512-2.jpg", 400, 400, 500],
-  ["kx-step-stool-oak-2", "Step stool, oak", "extras", "Step stools & ladders", "/images/kitchen-extras/extras/step-stools-ladders/512.jpg", 400, 400, 500],
-
-  // Extras — trolleys
-  ["kx-trolley-dark-green", "Trolley, dark green", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-1.jpg", 350, 350, 750],
-  ["kx-trolley-stainless", "Trolley, stainless steel", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-2.jpg", 450, 350, 750],
-  ["kx-trolley-oak", "Trolley, oak", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-3.jpg", 400, 350, 750],
-  ["kx-trolley-white", "Trolley, white", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512-4.jpg", 400, 350, 750],
-  ["kx-kitchen-trolley-oak", "Kitchen trolley, oak", "extras", "Trolleys", "/images/kitchen-extras/extras/trolleys/512.jpg", 600, 400, 850],
-
-  // Extras — wall shelves
-  ["kx-wall-shelf-oak", "Wall shelf, oak", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-1.jpg", 600, 150, 100],
-  ["kx-wall-shelf-white", "Wall shelf, white", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-2.jpg", 800, 200, 50],
-  ["kx-wall-shelf-white-2", "Wall shelf, white", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-3.jpg", 800, 200, 50],
-  ["kx-wall-shelf-white-3", "Wall shelf, white", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512-4.jpg", 800, 200, 50],
-  ["kx-wall-shelf-black", "Wall shelf, black", "extras", "Wall shelves", "/images/kitchen-extras/extras/wall-shelves/512.jpg", 600, 200, 150],
-
-  // Wall organisers — HULTARP series
-  ["kx-hultarp-rail-black", "HULTARP rail, black", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512-1.jpg", 600, 50, 50],
-  ["kx-hultarp-rail-brass", "HULTARP rail, brass", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512-2.jpg", 600, 50, 50],
-  ["kx-hultarp-rail-black-2", "HULTARP rail, black", "wall-organisers", "HULTARP series", "/images/kitchen-extras/wall-organisers/hultarp-series/512.jpg", 600, 50, 50],
-
-  // Wall organisers — KUNGSFORS series
-  ["kx-kungsfors-dish-rack", "KUNGSFORS dish rack", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-1.jpg", 500, 200, 100],
-  ["kx-kungsfors-shelf", "KUNGSFORS shelf", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-2.jpg", 600, 200, 50],
-  ["kx-kungsfors-shelving-unit", "KUNGSFORS shelving unit", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-3.jpg", 600, 300, 1500],
-  ["kx-kungsfors-rail", "KUNGSFORS rail", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512-4.jpg", 600, 50, 50],
-  ["kx-kungsfors-shelf-2", "KUNGSFORS shelf", "wall-organisers", "KUNGSFORS series", "/images/kitchen-extras/wall-organisers/kungsfors-series/512.jpg", 600, 200, 50],
-]
-
-export const KITCHEN_EXTRAS_PRODUCTS: KitchenExtraProduct[] = KITCHEN_EXTRAS_SEED.map(
-  ([id, name, category, subcategory, image, widthMm, depthMm, heightMm]) => ({
-    id,
-    name,
-    category,
-    subcategory,
-    image,
-    sizeLabel: `${widthMm / 10}×${depthMm / 10}×${heightMm / 10} cm`,
-    widthMm,
-    depthMm,
-    heightMm,
-  }),
-)
+export const KITCHEN_EXTRAS_PRODUCTS: KitchenExtraProduct[] = S.map(([id, name, category, subcategory, image, widthMm, depthMm, heightMm]) => ({
+  id, name, category, subcategory, image,
+  sizeLabel: `${widthMm / 10}\u00d7${depthMm / 10}\u00d7${heightMm / 10} cm`,
+  widthMm, depthMm, heightMm,
+}))

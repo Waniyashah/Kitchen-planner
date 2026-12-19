@@ -7,6 +7,7 @@ import { usePlannerStore } from "@/lib/planner-store"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { Info } from 'lucide-react'
+import { calculateTotal, formatPrice } from "@/lib/pricing"
 import { DefineSpacePanel } from "./panels/define-space-panel"
 import { ElementsPanel } from "./panels/elements-panel"
 import { OpeningsPanel } from "./panels/openings-panel"
@@ -84,7 +85,16 @@ const WaterSupplyIcon = () => (
 
 export function PlannerToolbar() {
   const router = useRouter()
-  const { setShowRoomShapeModal, setShowSearchPanel, setShowWaterSupplyModal, room, setRoom } = usePlannerStore()
+  const {
+    setShowRoomShapeModal,
+    setShowSearchPanel,
+    setShowWaterSupplyModal,
+    setShowProductList,
+    setShowPriceBreakdown,
+    room,
+    setRoom,
+    placedItems,
+  } = usePlannerStore()
   const [activePanel, setActivePanel] = useState<string | null>(null)
   const [activeCategory, setActiveCategory] = useState<string | null>(null) // For Elements Sidebar
   const [showElementsMenu, setShowElementsMenu] = useState(false) // For Elements Dropdown
@@ -295,10 +305,23 @@ export function PlannerToolbar() {
       {/* RIGHT SIDE */}
       <div className="flex flex-shrink-0 items-center gap-8 pr-4">
         <div className="flex flex-col items-end">
-          <span className="text-sm">My Wasa kitchen</span>
+          <button
+            type="button"
+            onClick={() => setShowProductList(true)}
+            className="text-sm hover:text-[#0058a3] hover:underline"
+          >
+            My Wasa kitchen ({placedItems.length})
+          </button>
           <div className="flex items-center gap-2">
-            <span className="text-lg font-bold">€0.00</span>
-            <Info className="h-4 w-4 cursor-pointer" />
+            <button
+              type="button"
+              onClick={() => setShowPriceBreakdown(true)}
+              className="text-lg font-bold hover:text-[#0058a3]"
+              title="Show price breakdown"
+            >
+              {formatPrice(calculateTotal(placedItems))}
+            </button>
+            <Info className="h-4 w-4 cursor-pointer" onClick={() => setShowPriceBreakdown(true)} />
           </div>
         </div>
 

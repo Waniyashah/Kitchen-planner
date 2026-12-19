@@ -1,96 +1,73 @@
 "use client"
 
 import type React from "react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
+import Image from "next/image"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { usePlannerStore } from "@/lib/planner-store"
+import { getPlacementForItem } from "@/lib/placement"
+import { CABINET_PRODUCTS } from "@/lib/cabinet-catalog"
+import { DINING_PRODUCTS } from "@/lib/dining-catalog"
+import { KITCHEN_EXTRAS_PRODUCTS } from "@/lib/kitchen-extras-catalog"
+import { APPLIANCE_PRODUCTS } from "@/lib/appliance-catalog"
 import { Search, X, Plus } from "lucide-react"
 
-// Mock product data
-const MOCK_PRODUCTS = [
-  {
-    id: "cab-001",
-    name: "Base Cabinet 60cm",
-    category: "Cabinets",
-    width: 600,
-    height: 720,
-    depth: 600,
-    price: "2,500 kr",
-    ref: "KB-60-W",
-  },
-  {
-    id: "cab-002",
-    name: "Wall Cabinet 40cm",
-    category: "Cabinets",
-    width: 400,
-    height: 720,
-    depth: 350,
-    price: "1,800 kr",
-    ref: "WC-40-W",
-  },
-  {
-    id: "sink-001",
-    name: "Single Bowl Sink",
-    category: "Sinks",
-    width: 800,
-    height: 200,
-    depth: 450,
-    price: "3,200 kr",
-    ref: "SNK-80-SS",
-  },
-  {
-    id: "app-001",
-    name: "Dishwasher 60cm",
-    category: "Appliances",
-    width: 600,
-    height: 820,
-    depth: 600,
-    price: "7,500 kr",
-    ref: "DW-60-INT",
-  },
-  {
-    id: "count-001",
-    name: "Countertop Oak",
-    category: "Countertops",
-    width: 1200,
-    height: 40,
-    depth: 600,
-    price: "4,800 kr",
-    ref: "CT-OAK-120",
-  },
+type SearchProduct = {
+  id: string
+  name: string
+  category: string
+  subcategory: string
+  widthMm: number
+  depthMm: number
+  image: string
+  sizeLabel: string
+}
+
+const ALL_PRODUCTS: SearchProduct[] = [
+  ...CABINET_PRODUCTS.map((p) => ({ id: p.id, name: p.name, category: "Cabinets", subcategory: p.subcategory, widthMm: p.widthMm, depthMm: p.depthMm, image: p.image, sizeLabel: p.sizeLabel })),
+  ...APPLIANCE_PRODUCTS.map((p) => ({ id: p.id, name: p.name, category: "Appliances", subcategory: p.subcategory, widthMm: p.widthMm, depthMm: p.depthMm, image: p.image, sizeLabel: p.sizeLabel })),
+  ...DINING_PRODUCTS.map((p) => ({ id: p.id, name: p.name, category: "Dining", subcategory: p.subcategory, widthMm: p.widthMm, depthMm: p.depthMm, image: p.image, sizeLabel: p.sizeLabel })),
+  ...KITCHEN_EXTRAS_PRODUCTS.map((p) => ({ id: p.id, name: p.name, category: "Kitchen extras", subcategory: p.subcategory, widthMm: p.widthMm, depthMm: p.depthMm, image: p.image, sizeLabel: p.sizeLabel })),
 ]
 
 export function SearchPanel() {
-  const { setShowSearchPanel, addPlacedItem } = usePlannerStore()
+  const { room, placedItems, addPlacedItem, setSelectedItemId, setShowSearchPanel } = usePlannerStore()
   const [searchQuery, setSearchQuery] = useState("")
 
-  const filteredProducts = searchQuery
-    ? MOCK_PRODUCTS.filter((product) => {
-      return (
-        product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.ref.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.category.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    })
-    : []
+  const filteredProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase()
+    if (!q) return []
+    return ALL_PRODUCTS.filter((product) =>
+      product.name.toLowerCase().includes(q) ||
+      product.subcategory.toLowerCase().includes(q) ||
+      product.category.toLowerCase().includes(q)
+    ).slice(0, 60)
+  }, [searchQuery])
 
-  const handleAddProduct = (product: (typeof MOCK_PRODUCTS)[0]) => {
-    const newItem = {
-      id: `item-${Date.now()}`,
+  const handleAddProduct = (product: SearchProduct) => {
+    const x = room ? Math.max(0, Math.round(room.width / 2 - product.widthMm / 2)) : 1000
+    const y = room ? Math.max(0, Math.round(room.height / 2 - product.depthMm / 2)) : 1000
+    const draft = {
+      id: `item-${product.id}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       type: product.name,
-      x: 1000, // Default position
-      y: 1000,
+      x,
+      y,
       rotation: 0,
-      width: product.width,
-      height: product.depth,
+      width: product.widthMm,
+      height: product.depthMm,
       productRef: product.id,
     }
+    const newItem = room ? { ...draft, ...getPlacementForItem(room, draft, placedItems) } : draft
     addPlacedItem(newItem)
+    setSelectedItemId(newItem.id)
   }
 
-  const handleDragStart = (e: React.DragEvent, product: (typeof MOCK_PRODUCTS)[0]) => {
+  const handleDragStart = (e: React.DragEvent, product: SearchProduct) => {
     e.dataTransfer.setData("itemType", product.name)
+    e.dataTransfer.setData("itemWidth", String(product.widthMm))
+    e.dataTransfer.setData("itemHeight", String(product.depthMm))
+    e.dataTransfer.setData("itemRef", product.id)
     e.dataTransfer.effectAllowed = "copy"
   }
 
@@ -132,25 +109,34 @@ export function SearchPanel() {
                 No products found.
               </div>
             ) : (
-              <div className="space-y-4">
+                            <div className="space-y-4">
                 {filteredProducts.map((product) => (
                   <div
                     key={product.id}
                     draggable
                     onDragStart={(e) => handleDragStart(e, product)}
-                    className="group cursor-grab active:cursor-grabbing border border-gray-200 rounded p-4 hover:border-[#0058a3] flex flex-col gap-2 bg-white transition-all hover:shadow-sm"
+                    className="group flex gap-4 p-4 border border-gray-200 rounded hover:border-[#0058a3] cursor-grab active:cursor-grabbing transition-all hover:shadow-sm bg-white"
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="font-bold text-[#111] text-base leading-tight">{product.name}</div>
-                      <div className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">{product.category}</div>
+                    <div className="relative w-24 h-24 bg-white rounded-sm shrink-0 overflow-hidden">
+                      <Image src={product.image} alt={product.name} fill sizes="96px" className="object-contain" />
                     </div>
-                    <div className="text-[13px] text-gray-600">Ref: {product.ref}</div>
-                    <div className="text-xs text-gray-400">{product.width}×{product.depth}×{product.height} mm</div>
-                    <div className="flex items-center justify-between mt-2">
-                      <span className="font-bold text-[#111]">{product.price}</span>
-                      <Button size="sm" variant="ghost" className="h-7 text-[#0058a3] hover:text-[#004f93] hover:bg-blue-50" onClick={() => handleAddProduct(product)}>
-                        Add
-                      </Button>
+                    <div className="flex-1 flex flex-col pt-1">
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <p className="text-[11px] text-gray-500 mb-1">{product.category} / {product.subcategory}</p>
+                          <h4 className="font-bold text-[#111] text-[15px] leading-tight mb-1">{product.name}</h4>
+                          <p className="text-[13px] text-gray-600">{product.sizeLabel}</p>
+                        </div>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 text-[#0058a3] hover:bg-[#eef5fc] -mt-1 -mr-2"
+                          onClick={() => handleAddProduct(product)}
+                          aria-label={`Add ${product.name}`}
+                        >
+                          <Plus className="h-5 w-5" />
+                        </Button>
+                      </div>
                     </div>
                   </div>
                 ))}

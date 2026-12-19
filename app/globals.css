@@ -137,6 +137,11 @@
 
 /* Custom animations */
 @layer utilities {
+  /* IKEA-style typography used on the need-mapping question pages */
+  .font-ikea {
+    font-family: "Noto IKEA", "Noto Sans", Roboto, "Open Sans", system-ui, sans-serif;
+  }
+
   .animate-fade-in {
     animation: fadeIn 0.6s ease-in-out;
   }

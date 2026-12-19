@@ -34,6 +34,11 @@ const MATERIALS = {
   fabric: new THREE.MeshStandardMaterial({ color: "#a9a399", roughness: 0.95 }),
   white: new THREE.MeshStandardMaterial({ color: "#f4f2ed", roughness: 0.55 }),
   outline: new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0, depthWrite: false }),
+  gasGold: new THREE.MeshStandardMaterial({ color: "#d8a521", metalness: 0.62, roughness: 0.32 }),
+  waterCopper: new THREE.MeshStandardMaterial({ color: "#b87333", metalness: 0.6, roughness: 0.34 }),
+  pipeGray: new THREE.MeshStandardMaterial({ color: "#8c9196", metalness: 0.5, roughness: 0.4 }),
+  plasticDark: new THREE.MeshStandardMaterial({ color: "#24272a", metalness: 0.12, roughness: 0.52 }),
+  plasticLight: new THREE.MeshStandardMaterial({ color: "#e7e5df", roughness: 0.5 }),
 }
 
 const PANEL_THICKNESS = 0.018
@@ -41,7 +46,7 @@ const PANEL_GAP = 0.0035
 const SIDE_INSET = 0.003
 const PLINTH_HEIGHT = 0.1
 const WORKTOP_THICKNESS = 0.03
-const SELECTION_COLOR = "#0096a6"
+const SELECTION_COLOR = "#00a5a8"
 
 /* --------------------------------------------------------------- helpers --- */
 
@@ -600,15 +605,58 @@ function CornerCabinet({
 
 /* ------------------------------------------------------- other furniture --- */
 
-function TableFurniture({ width, depth, height }: { width: number; depth: number; height: number }) {
+function TableFurniture({
+  width,
+  depth,
+  height,
+  name = "",
+  subcategory = "",
+}: {
+  width: number
+  depth: number
+  height: number
+  name?: string
+  subcategory?: string
+}) {
+  const topThickness = 0.032
+  const label = `${name} ${subcategory}`.toLowerCase()
+  // Small square/2-seat tables and anything named round use a pedestal base.
+  const isRound =
+    label.includes("round") ||
+    label.includes("circular") ||
+    label.includes("oval") ||
+    (Math.abs(width - depth) < 0.06 && width <= 1.05 && width >= 0.5)
+
+  if (isRound) {
+    const radius = Math.min(width, depth) / 2
+    return (
+      <group>
+        <mesh position={[0, height - topThickness / 2, 0]} material={MATERIALS.wood} castShadow receiveShadow>
+          <cylinderGeometry args={[radius, radius, topThickness, 40]} />
+        </mesh>
+        <mesh position={[0, (height - topThickness) / 2, 0]} material={MATERIALS.darkMetal} castShadow>
+          <cylinderGeometry args={[0.045, 0.055, height - topThickness, 20]} />
+        </mesh>
+        <mesh position={[0, 0.015, 0]} material={MATERIALS.darkMetal} castShadow receiveShadow>
+          <cylinderGeometry args={[Math.min(0.24, radius * 0.6), Math.min(0.24, radius * 0.6), 0.03, 28]} />
+        </mesh>
+      </group>
+    )
+  }
+
   const legSize = 0.045
   const inset = Math.min(0.12, width * 0.1)
-  const topThickness = 0.032
   return (
     <group>
-      <mesh position={[0, height - topThickness / 2, 0]} material={MATERIALS.wood} castShadow receiveShadow>
-        <boxGeometry args={[width, topThickness, depth]} />
-      </mesh>
+      <RoundedBox
+        args={[width, topThickness, depth]}
+        radius={0.006}
+        smoothness={2}
+        position={[0, height - topThickness / 2, 0]}
+        material={MATERIALS.wood}
+        castShadow
+        receiveShadow
+      />
       {[
         [-width / 2 + inset, -depth / 2 + inset],
         [width / 2 - inset, -depth / 2 + inset],
@@ -628,14 +676,30 @@ function ChairFurniture({ width, depth, height }: { width: number; depth: number
   const seatThickness = 0.05
   const legSize = 0.035
   const backThickness = 0.06
+  const backHeight = Math.max(0.12, height - seatHeight)
   return (
     <group>
-      <mesh position={[0, seatHeight, 0]} material={MATERIALS.fabric} castShadow receiveShadow>
-        <boxGeometry args={[width, seatThickness, depth]} />
-      </mesh>
-      <mesh position={[0, seatHeight + (height - seatHeight) / 2, -depth / 2 + backThickness / 2]} material={MATERIALS.fabric} castShadow>
-        <boxGeometry args={[width, height - seatHeight, backThickness]} />
-      </mesh>
+      <RoundedBox
+        args={[width, seatThickness, depth]}
+        radius={0.012}
+        smoothness={2}
+        position={[0, seatHeight, 0]}
+        material={MATERIALS.fabric}
+        castShadow
+        receiveShadow
+      />
+      <group position={[0, seatHeight + backHeight / 2, -depth / 2 + backThickness / 2]} rotation={[0.09, 0, 0]}>
+        <RoundedBox
+          args={[width, backHeight, backThickness]}
+          radius={0.014}
+          smoothness={2}
+          material={MATERIALS.fabric}
+          castShadow
+        />
+        <mesh position={[0, 0, backThickness / 2 + 0.002]} material={MATERIALS.doorShade}>
+          <boxGeometry args={[Math.max(0.02, width - 0.05), Math.max(0.02, backHeight - 0.06), 0.003]} />
+        </mesh>
+      </group>
       {[
         [-width / 2 + 0.045, -depth / 2 + 0.045],
         [width / 2 - 0.045, -depth / 2 + 0.045],
@@ -654,9 +718,15 @@ function StoolFurniture({ width, depth, height }: { width: number; depth: number
   const seatThickness = 0.05
   return (
     <group>
-      <mesh position={[0, height - seatThickness / 2, 0]} material={MATERIALS.woodLight} castShadow receiveShadow>
-        <RoundedBox args={[width, seatThickness, depth]} radius={0.012} smoothness={2} material={MATERIALS.woodLight} />
-      </mesh>
+      <RoundedBox
+        args={[width, seatThickness, depth]}
+        radius={0.012}
+        smoothness={2}
+        position={[0, height - seatThickness / 2, 0]}
+        material={MATERIALS.woodLight}
+        castShadow
+        receiveShadow
+      />
       {[
         [-width / 2 + 0.06, -depth / 2 + 0.06],
         [width / 2 - 0.06, -depth / 2 + 0.06],
@@ -669,6 +739,372 @@ function StoolFurniture({ width, depth, height }: { width: number; depth: number
       ))}
     </group>
   )
+}
+
+function BenchFurniture({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const plankThickness = 0.04
+  const legSize = 0.035
+  return (
+    <group>
+      <RoundedBox
+        args={[width, plankThickness, depth]}
+        radius={0.008}
+        smoothness={2}
+        position={[0, height - plankThickness / 2, 0]}
+        material={MATERIALS.wood}
+        castShadow
+        receiveShadow
+      />
+      {[
+        [-width / 2 + 0.08, -depth / 2 + 0.06],
+        [width / 2 - 0.08, -depth / 2 + 0.06],
+        [width / 2 - 0.08, depth / 2 - 0.06],
+        [-width / 2 + 0.08, depth / 2 - 0.06],
+      ].map(([x, z], index) => (
+        <mesh key={index} position={[x, (height - plankThickness) / 2, z]} material={MATERIALS.darkMetal} castShadow>
+          <boxGeometry args={[legSize, height - plankThickness, legSize]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function StepStoolFurniture({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const stepThickness = 0.03
+  return (
+    <group>
+      <RoundedBox
+        args={[width, stepThickness, depth * 0.55]}
+        radius={0.006}
+        smoothness={2}
+        position={[0, height * 0.5, -depth * 0.22]}
+        material={MATERIALS.woodLight}
+        castShadow
+        receiveShadow
+      />
+      <RoundedBox
+        args={[width, stepThickness, depth]}
+        radius={0.006}
+        smoothness={2}
+        position={[0, height - stepThickness / 2, 0]}
+        material={MATERIALS.woodLight}
+        castShadow
+        receiveShadow
+      />
+      {[
+        [-width / 2 + 0.04, -depth / 2 + 0.04],
+        [width / 2 - 0.04, -depth / 2 + 0.04],
+        [width / 2 - 0.04, depth / 2 - 0.04],
+        [-width / 2 + 0.04, depth / 2 - 0.04],
+      ].map(([x, z], index) => (
+        <mesh key={index} position={[x, (height - stepThickness) / 2, z]} material={MATERIALS.darkMetal} castShadow>
+          <boxGeometry args={[0.025, height - stepThickness, 0.025]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+/* ------------------------------------------------------------ appliances --- */
+
+function Burner({ position, radius }: { position: [number, number, number]; radius: number }) {
+  return (
+    <group position={position}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} material={MATERIALS.darkMetal}>
+        <torusGeometry args={[radius, 0.006, 8, 28]} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} material={MATERIALS.metal}>
+        <ringGeometry args={[radius * 0.34, radius * 0.44, 24]} />
+      </mesh>
+    </group>
+  )
+}
+
+function HobAppliance({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const glassY = Math.max(0.016, height - 0.012)
+  const radius = Math.min(width, depth) * 0.16
+  return (
+    <group>
+      <RoundedBox
+        args={[width, Math.max(0.03, height), depth]}
+        radius={0.008}
+        smoothness={2}
+        position={[0, height / 2, 0]}
+        material={MATERIALS.stainless}
+        castShadow
+        receiveShadow
+      />
+      <RoundedBox
+        args={[width * 0.96, 0.014, depth * 0.94]}
+        radius={0.004}
+        smoothness={2}
+        position={[0, glassY, 0]}
+        material={MATERIALS.blackGlass}
+        castShadow
+      />
+      {([
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ] as const).map(([sx, sz], index) => (
+        <Burner
+          key={index}
+          position={[sx * width * 0.23, glassY + 0.009, sz * depth * 0.23]}
+          radius={radius}
+        />
+      ))}
+    </group>
+  )
+}
+
+function OvenAppliance({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const frontZ = depth / 2 + 0.007
+  const controlHeight = Math.min(0.085, height * 0.13)
+  const doorHeight = Math.max(0.12, height - controlHeight - 0.05)
+  return (
+    <group>
+      <RoundedBox
+        args={[width, height, depth]}
+        radius={0.008}
+        smoothness={2}
+        position={[0, height / 2, 0]}
+        material={MATERIALS.stainless}
+        castShadow
+        receiveShadow
+      />
+      <mesh position={[0, height - controlHeight / 2 - 0.015, frontZ]} material={MATERIALS.darkMetal} castShadow>
+        <boxGeometry args={[width * 0.94, controlHeight, 0.012]} />
+      </mesh>
+      {[-0.32, 0, 0.32].map((offset, index) => (
+        <mesh
+          key={index}
+          position={[offset * width, height - controlHeight / 2 - 0.015, frontZ + 0.01]}
+          rotation={[Math.PI / 2, 0, 0]}
+          material={MATERIALS.metal}
+          castShadow
+        >
+          <cylinderGeometry args={[0.013, 0.013, 0.014, 16]} />
+        </mesh>
+      ))}
+      <RoundedBox
+        args={[width * 0.9, doorHeight, 0.014]}
+        radius={0.004}
+        smoothness={2}
+        position={[0, doorHeight / 2 + 0.02, frontZ]}
+        material={MATERIALS.blackGlass}
+        castShadow
+      />
+      <mesh position={[0, doorHeight / 2 + 0.02, frontZ + 0.009]} material={MATERIALS.glass}>
+        <boxGeometry args={[width * 0.7, doorHeight * 0.58, 0.004]} />
+      </mesh>
+      <mesh position={[0, doorHeight + 0.01, frontZ + 0.016]} material={MATERIALS.metal} castShadow>
+        <boxGeometry args={[width * 0.72, 0.014, 0.022]} />
+      </mesh>
+    </group>
+  )
+}
+
+function DishwasherAppliance({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const frontZ = depth / 2 + 0.006
+  return (
+    <group>
+      <RoundedBox
+        args={[width, height, depth]}
+        radius={0.008}
+        smoothness={2}
+        position={[0, height / 2, 0]}
+        material={MATERIALS.stainless}
+        castShadow
+        receiveShadow
+      />
+      <mesh position={[0, height - 0.05, frontZ]} material={MATERIALS.darkMetal}>
+        <boxGeometry args={[width * 0.94, 0.05, 0.01]} />
+      </mesh>
+      <mesh position={[0, height * 0.53, frontZ]} material={MATERIALS.metal} castShadow>
+        <boxGeometry args={[width * 0.76, 0.014, 0.022]} />
+      </mesh>
+    </group>
+  )
+}
+
+function FridgeAppliance({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const frontZ = depth / 2 + 0.006
+  const freezerHeight = height * 0.34
+  return (
+    <group>
+      <RoundedBox
+        args={[width, height, depth]}
+        radius={0.01}
+        smoothness={2}
+        position={[0, height / 2, 0]}
+        material={MATERIALS.stainless}
+        castShadow
+        receiveShadow
+      />
+      <mesh position={[0, height - freezerHeight / 2, frontZ]} material={MATERIALS.door} castShadow>
+        <boxGeometry args={[width * 0.97, freezerHeight - 0.006, 0.014]} />
+      </mesh>
+      <mesh position={[0, (height - freezerHeight) / 2, frontZ]} material={MATERIALS.door} castShadow>
+        <boxGeometry args={[width * 0.97, height - freezerHeight - 0.006, 0.014]} />
+      </mesh>
+      <mesh position={[width * 0.38, height - freezerHeight / 2, frontZ + 0.014]} material={MATERIALS.darkMetal} castShadow>
+        <boxGeometry args={[0.016, freezerHeight * 0.5, 0.02]} />
+      </mesh>
+      <mesh position={[width * 0.38, (height - freezerHeight) / 2, frontZ + 0.014]} material={MATERIALS.darkMetal} castShadow>
+        <boxGeometry args={[0.016, (height - freezerHeight) * 0.42, 0.02]} />
+      </mesh>
+    </group>
+  )
+}
+
+function HoodAppliance({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const canopyHeight = Math.min(0.15, height * 0.4)
+  return (
+    <group>
+      <RoundedBox
+        args={[width, canopyHeight, depth]}
+        radius={0.012}
+        smoothness={2}
+        position={[0, height - canopyHeight / 2, 0]}
+        material={MATERIALS.stainless}
+        castShadow
+        receiveShadow
+      />
+      <mesh position={[0, (height - canopyHeight) / 2, -depth * 0.08]} material={MATERIALS.stainless} castShadow>
+        <boxGeometry args={[width * 0.45, height - canopyHeight, depth * 0.45]} />
+      </mesh>
+      <mesh position={[0, height - canopyHeight - 0.006, 0]} material={MATERIALS.darkMetal} castShadow>
+        <boxGeometry args={[width * 0.82, 0.012, depth * 0.72]} />
+      </mesh>
+    </group>
+  )
+}
+
+function Appliance3D({
+  name,
+  subcategory,
+  width,
+  depth,
+  height,
+}: {
+  name: string
+  subcategory: string
+  width: number
+  depth: number
+  height: number
+}) {
+  const label = `${name} ${subcategory}`.toLowerCase()
+  if (label.includes("cooktop") || label.includes("hob") || label.includes("range")) {
+    return <HobAppliance width={width} depth={depth} height={height} />
+  }
+  if (label.includes("hood") || label.includes("fan")) {
+    return <HoodAppliance width={width} depth={depth} height={height} />
+  }
+  if (label.includes("fridge") || label.includes("freezer")) {
+    return <FridgeAppliance width={width} depth={depth} height={height} />
+  }
+  if (label.includes("dishwasher") || label.includes("washer")) {
+    return <DishwasherAppliance width={width} depth={depth} height={height} />
+  }
+  if (
+    label.includes("oven") ||
+    label.includes("microwave") ||
+    label.includes("combi") ||
+    label.includes("steam")
+  ) {
+    return <OvenAppliance width={width} depth={depth} height={height} />
+  }
+  return <HobAppliance width={width} depth={depth} height={height} />
+}
+
+function KitchenExtra3D({
+  name,
+  width,
+  depth,
+  height,
+}: {
+  name: string
+  width: number
+  depth: number
+  height: number
+}) {
+  const label = name.toLowerCase()
+  if (label.includes("island")) {
+    return (
+      <group>
+        <RoundedBox
+          args={[width * 0.94, height * 0.92, depth * 0.9]}
+          radius={0.008}
+          smoothness={2}
+          position={[0, height * 0.46, 0]}
+          material={MATERIALS.wood}
+          castShadow
+          receiveShadow
+        />
+        <mesh position={[0, height - 0.014, 0]} material={MATERIALS.worktop} castShadow>
+          <boxGeometry args={[width, 0.028, depth]} />
+        </mesh>
+      </group>
+    )
+  }
+  if (label.includes("trolley")) {
+    return (
+      <group>
+        {[0.25, 0.6, 0.95].map((fraction) => (
+          <mesh key={fraction} position={[0, height * fraction, 0]} material={MATERIALS.woodLight} castShadow>
+            <boxGeometry args={[width, 0.02, depth]} />
+          </mesh>
+        ))}
+        {[
+          [-width / 2 + 0.03, -depth / 2 + 0.03],
+          [width / 2 - 0.03, -depth / 2 + 0.03],
+          [width / 2 - 0.03, depth / 2 - 0.03],
+          [-width / 2 + 0.03, depth / 2 - 0.03],
+        ].map(([x, z], index) => (
+          <mesh key={index} position={[x, height / 2, z]} material={MATERIALS.darkMetal} castShadow>
+            <boxGeometry args={[0.02, height, 0.02]} />
+          </mesh>
+        ))}
+      </group>
+    )
+  }
+  if (label.includes("shelf") || label.includes("rail") || label.includes("hultarp") || label.includes("kungsfors")) {
+    const plankThickness = Math.min(0.028, Math.max(0.018, height * 0.35))
+    return (
+      <group>
+        <RoundedBox
+          args={[width, plankThickness, depth]}
+          radius={0.004}
+          smoothness={2}
+          position={[0, height - plankThickness / 2, 0]}
+          material={MATERIALS.woodLight}
+          castShadow
+          receiveShadow
+        />
+        {[-1, 1].map((side) => (
+          <group key={side} position={[side * Math.max(0.04, width * 0.36), height - plankThickness, 0]}>
+            <mesh position={[0, -Math.max(0.03, height * 0.35) / 2, -depth * 0.25]} material={MATERIALS.darkMetal} castShadow>
+              <boxGeometry args={[0.018, Math.max(0.03, height * 0.35), 0.018]} />
+            </mesh>
+            <mesh position={[0, -0.008, 0]} material={MATERIALS.darkMetal} castShadow>
+              <boxGeometry args={[0.018, 0.012, depth * 0.7]} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    )
+  }
+  if (label.includes("bin") || label.includes("waste")) {
+    return (
+      <group>
+        <mesh position={[0, height / 2, 0]} material={MATERIALS.darkMetal} castShadow receiveShadow>
+          <cylinderGeometry args={[width * 0.42, width * 0.38, height, 20]} />
+        </mesh>
+      </group>
+    )
+  }
+  return <GenericProp width={width} depth={depth} height={height} />
 }
 
 function GenericProp({ width, depth, height }: { width: number; depth: number; height: number }) {
@@ -688,6 +1124,268 @@ function GenericProp({ width, depth, height }: { width: number; depth: number; h
       </mesh>
     </group>
   )
+}
+
+/* ------------------------------------------------------- element panels --- */
+
+function BoxObject3D({ width, depth, height }: { width: number; depth: number; height: number }) {
+  return (
+    <mesh position={[0, height / 2, 0]} material={MATERIALS.carcass} castShadow receiveShadow>
+      <boxGeometry args={[width, height, depth]} />
+    </mesh>
+  )
+}
+
+function SquareColumn3D({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const side = Math.min(width, depth)
+  return (
+    <mesh position={[0, height / 2, 0]} material={MATERIALS.carcass} castShadow receiveShadow>
+      <boxGeometry args={[side, height, side]} />
+    </mesh>
+  )
+}
+
+function RoundColumn3D({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const radius = Math.min(width, depth) / 2
+  return (
+    <mesh position={[0, height / 2, 0]} material={MATERIALS.carcass} castShadow receiveShadow>
+      <cylinderGeometry args={[radius, radius, height, 24]} />
+    </mesh>
+  )
+}
+
+function Faceplate3D({
+  width,
+  depth,
+  gang,
+  isSocket,
+}: {
+  width: number
+  depth: number
+  gang: number
+  isSocket: boolean
+}) {
+  const plateHeight = 0.086
+  const plateDepth = Math.max(0.012, Math.min(0.03, depth))
+  const mountY = isSocket ? 0.3 : 1.2
+  const moduleWidth = gang === 1 ? width * 0.62 : width * 0.36
+  return (
+    <group position={[0, mountY, 0]}>
+      <mesh material={MATERIALS.plasticLight} castShadow receiveShadow>
+        <boxGeometry args={[width, plateHeight, plateDepth]} />
+      </mesh>
+      <mesh position={[0, 0, plateDepth / 2 + 0.0015]} material={MATERIALS.plasticDark}>
+        <boxGeometry args={[Math.max(0.02, width - 0.014), plateHeight - 0.01, 0.003]} />
+      </mesh>
+      {Array.from({ length: gang }, (_, index) => {
+        const x = gang === 1 ? 0 : (index === 0 ? -width * 0.25 : width * 0.25)
+        return isSocket ? (
+          <group key={index} position={[x, 0, plateDepth / 2 + 0.004]}>
+            <mesh material={MATERIALS.plasticDark} castShadow>
+              <boxGeometry args={[moduleWidth, plateHeight * 0.64, 0.004]} />
+            </mesh>
+            {[-1, 1].map((side) => (
+              <mesh key={side} position={[side * moduleWidth * 0.22, 0.008, 0.004]} material={MATERIALS.metal}>
+                <boxGeometry args={[Math.max(0.003, moduleWidth * 0.07), 0.014, 0.002]} />
+              </mesh>
+            ))}
+            <mesh position={[0, -0.012, 0.004]} material={MATERIALS.metal}>
+              <boxGeometry args={[Math.max(0.003, moduleWidth * 0.08), 0.005, 0.002]} />
+            </mesh>
+          </group>
+        ) : (
+          <group key={index} position={[x, 0.004, plateDepth / 2 + 0.004]}>
+            <mesh material={MATERIALS.door} castShadow>
+              <boxGeometry args={[moduleWidth, plateHeight * 0.55, 0.008]} />
+            </mesh>
+            <mesh position={[0, plateHeight * 0.2, 0.005]} material={MATERIALS.plasticDark}>
+              <boxGeometry args={[moduleWidth * 0.6, 0.002, 0.002]} />
+            </mesh>
+          </group>
+        )
+      })}
+    </group>
+  )
+}
+
+function Radiator3D({ width, depth, height }: { width: number; depth: number; height: number }) {
+  const panelHeight = Math.min(0.72, Math.max(0.3, height * 0.7))
+  const thickness = Math.max(0.02, depth)
+  const finCount = Math.max(6, Math.round(width / 0.06))
+  const finWidth = Math.max(0.006, (width / finCount) * 0.3)
+  return (
+    <group position={[0, 0.12, 0]}>
+      <mesh position={[0, panelHeight / 2, 0]} material={MATERIALS.white} castShadow receiveShadow>
+        <boxGeometry args={[width, panelHeight, thickness * 0.5]} />
+      </mesh>
+      {Array.from({ length: finCount }, (_, index) => (
+        <mesh
+          key={index}
+          position={[-width / 2 + ((index + 0.5) * width) / finCount, panelHeight / 2, thickness * 0.45]}
+          material={MATERIALS.metal}
+          castShadow
+        >
+          <boxGeometry args={[finWidth, panelHeight * 0.92, thickness * 0.7]} />
+        </mesh>
+      ))}
+      {[-1, 1].map((side) => (
+        <mesh key={side} position={[side * (width / 2 - 0.04), -0.02, 0]} material={MATERIALS.darkMetal} castShadow>
+          <boxGeometry args={[0.02, 0.08, thickness]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function AirVent3D({ width, depth }: { width: number; depth: number }) {
+  const frameDepth = Math.max(0.016, depth)
+  const ventHeight = Math.max(0.1, Math.min(0.22, width * 0.5))
+  const slatCount = Math.max(3, Math.round(ventHeight / 0.025))
+  return (
+    <group position={[0, 1.92, 0]}>
+      <mesh material={MATERIALS.white} castShadow receiveShadow>
+        <boxGeometry args={[width, ventHeight, frameDepth]} />
+      </mesh>
+      <mesh position={[0, 0, frameDepth / 2 + 0.001]} material={MATERIALS.doorShade}>
+        <boxGeometry args={[width * 0.88, ventHeight * 0.86, 0.002]} />
+      </mesh>
+      {Array.from({ length: slatCount }, (_, index) => (
+        <mesh
+          key={index}
+          position={[0, -ventHeight / 2 + ((index + 0.5) * ventHeight) / slatCount, frameDepth / 2 + 0.004]}
+          rotation={[-0.3, 0, 0]}
+          material={MATERIALS.darkMetal}
+          castShadow
+        >
+          <boxGeometry args={[width * 0.86, Math.max(0.003, (ventHeight / slatCount) * 0.55), 0.004]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function FloorDrain3D({ width, depth }: { width: number; depth: number }) {
+  const size = Math.min(width, depth)
+  return (
+    <group position={[0, 0.006, 0]}>
+      <mesh material={MATERIALS.metal} receiveShadow>
+        <boxGeometry args={[width, 0.012, depth]} />
+      </mesh>
+      <mesh position={[0, 0.008, 0]} rotation={[-Math.PI / 2, 0, 0]} material={MATERIALS.darkMetal}>
+        <torusGeometry args={[size * 0.34, Math.max(0.002, size * 0.02), 8, 28]} />
+      </mesh>
+      {[0, Math.PI / 2].map((rotation) => (
+        <mesh key={rotation} position={[0, 0.008, 0]} rotation={[0, rotation, 0]} material={MATERIALS.darkMetal}>
+          <boxGeometry args={[size * 0.72, 0.004, 0.008]} />
+        </mesh>
+      ))}
+      {[
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ].map(([sx, sz], index) => (
+        <mesh
+          key={index}
+          position={[sx * size * 0.22, 0.008, sz * size * 0.22]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          material={MATERIALS.plasticDark}
+        >
+          <cylinderGeometry args={[size * 0.04, size * 0.04, 0.004, 12]} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function Pipe3D({
+  width,
+  depth,
+  material,
+}: {
+  width: number
+  depth: number
+  material: THREE.Material
+}) {
+  const alongX = width >= depth
+  const length = Math.max(0.08, alongX ? width : depth)
+  const radius = Math.max(0.006, Math.min(width, depth) / 2)
+  const rotation: [number, number, number] = alongX ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0]
+  const elbowPos: [number, number, number] = alongX
+    ? [length / 2, 0, -radius * 2.5]
+    : [-radius * 2.5, 0, length / 2]
+  const elbowRotation: [number, number, number] = alongX ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2]
+  return (
+    <group position={[0, Math.max(0.12, Math.min(0.5, radius * 8)), 0]}>
+      <mesh rotation={rotation} material={material} castShadow receiveShadow>
+        <cylinderGeometry args={[radius, radius, length, 16]} />
+      </mesh>
+      <mesh position={alongX ? [length / 2, 0, 0] : [0, 0, length / 2]} material={material} castShadow>
+        <sphereGeometry args={[radius * 1.15, 12, 12]} />
+      </mesh>
+      <mesh position={elbowPos} rotation={elbowRotation} material={material} castShadow>
+        <cylinderGeometry args={[radius, radius, radius * 5, 12]} />
+      </mesh>
+    </group>
+  )
+}
+
+function WaterTrap3D({ width, depth }: { width: number; depth: number }) {
+  const radius = Math.max(0.01, Math.min(width, depth) * 0.12)
+  return (
+    <group position={[0, 0.1, 0]}>
+      <mesh position={[0, 0.06, 0]} material={MATERIALS.waterCopper} castShadow receiveShadow>
+        <cylinderGeometry args={[radius, radius, 0.12, 14]} />
+      </mesh>
+      <mesh position={[0, 0.12, 0]} material={MATERIALS.waterCopper} castShadow>
+        <sphereGeometry args={[radius * 1.25, 12, 12]} />
+      </mesh>
+      <mesh position={[radius * 2.2, 0.12, 0]} rotation={[0, 0, Math.PI / 2]} material={MATERIALS.waterCopper} castShadow>
+        <cylinderGeometry args={[radius, radius, radius * 4.4, 14]} />
+      </mesh>
+    </group>
+  )
+}
+
+function ElementPanel3D({
+  type,
+  width,
+  depth,
+  height,
+}: {
+  type: string
+  width: number
+  depth: number
+  height: number
+}) {
+  const label = type.toLowerCase()
+
+  if (label.includes("column")) {
+    return label.includes("round") ? (
+      <RoundColumn3D width={width} depth={depth} height={height} />
+    ) : (
+      <SquareColumn3D width={width} depth={depth} height={height} />
+    )
+  }
+  if (label === "box object") return <BoxObject3D width={width} depth={depth} height={height} />
+  if (label.includes("socket") || label.includes("switch")) {
+    return (
+      <Faceplate3D
+        width={width}
+        depth={depth}
+        gang={label.includes("double") ? 2 : 1}
+        isSocket={label.includes("socket")}
+      />
+    )
+  }
+  if (label.includes("radiator")) return <Radiator3D width={width} depth={depth} height={height} />
+  if (label.includes("vent")) return <AirVent3D width={width} depth={depth} />
+  if (label.includes("drain")) return <FloorDrain3D width={width} depth={depth} />
+  if (label.includes("trap") || label.includes("strainer")) return <WaterTrap3D width={width} depth={depth} />
+  if (label.includes("gas pipe")) return <Pipe3D width={width} depth={depth} material={MATERIALS.gasGold} />
+  if (label.includes("water pipe")) return <Pipe3D width={width} depth={depth} material={MATERIALS.waterCopper} />
+  if (label.includes("pipe")) return <Pipe3D width={width} depth={depth} material={MATERIALS.pipeGray} />
+  return <GenericProp width={width} depth={depth} height={height} />
 }
 
 /* ---------------------------------------------------------------- export --- */
@@ -726,19 +1424,32 @@ export function FurnitureItem({ item, selected, onBeginDrag }: FurnitureItemProp
   } else if (cabinetCategory === "high") {
     body = <HighCabinet width={width} depth={depth} height={height} subcategory={subcategory} name={name} />
   } else if (category === "tables") {
-    body = <TableFurniture width={width} depth={depth} height={height} />
+    body = <TableFurniture width={width} depth={depth} height={height} name={name} subcategory={subcategory} />
   } else if (category === "chairs") {
     body = <ChairFurniture width={width} depth={depth} height={height} />
   } else if (category === "bar") {
-    body = subcategory.toLowerCase().includes("stool") ? (
-      <StoolFurniture width={width} depth={depth} height={height} />
-    ) : (
-      <TableFurniture width={width} depth={depth} height={height} />
-    )
+    const label = `${name} ${subcategory}`.toLowerCase()
+    if (label.includes("step")) {
+      body = <StepStoolFurniture width={width} depth={depth} height={height} />
+    } else if (subcategory.toLowerCase().includes("stool")) {
+      body = <StoolFurniture width={width} depth={depth} height={height} />
+    } else {
+      body = <TableFurniture width={width} depth={depth} height={height} name={name} subcategory={subcategory} />
+    }
   } else if (category === "stools-benches") {
-    body = <StoolFurniture width={width} depth={depth} height={height} />
+    body = `${name} ${subcategory}`.toLowerCase().includes("bench") ? (
+      <BenchFurniture width={width} depth={depth} height={height} />
+    ) : `${name} ${subcategory}`.toLowerCase().includes("step") ? (
+      <StepStoolFurniture width={width} depth={depth} height={height} />
+    ) : (
+      <StoolFurniture width={width} depth={depth} height={height} />
+    )
+  } else if (category === "integrated" || category === "freestanding") {
+    body = <Appliance3D name={name} subcategory={subcategory} width={width} depth={depth} height={height} />
+  } else if (category === "extras" || category === "wall-organisers" || category === "complementary") {
+    body = <KitchenExtra3D name={name} width={width} depth={depth} height={height} />
   } else {
-    body = <GenericProp width={width} depth={depth} height={height} />
+    body = <ElementPanel3D type={item.type} width={width} depth={depth} height={height} />
   }
 
   return (

@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { persist } from "zustand/middleware"
+import { createJSONStorage, persist } from "zustand/middleware"
 
 export type RoomShape = "square" | "rectangle" | "l-shape" | "u-shape" | "open-l" | "custom"
 export type ViewMode = "2d" | "2.5d" | "3d" | "wireframe"
@@ -35,6 +35,8 @@ export interface PlacedItem {
   productRef?: string
   /** Height above the floor in millimetres (used by the 3D view). */
   elevationMm?: number
+  /** Visual "open" state used by the floor view for appliances with doors. */
+  open?: boolean
 }
 
 export interface WaterSupply {
@@ -77,6 +79,11 @@ interface PlannerState {
   showDesignCheck: boolean
   showAnnotations: boolean
   showPhotoStudio: boolean
+  showPriceBreakdown: boolean
+  showProductList: boolean
+  showMeasurePanel: boolean
+  measureMode: boolean
+  measureSelection: string[]
 
   room: Room | null
   viewMode: ViewMode
@@ -104,6 +111,11 @@ interface PlannerState {
   setShowDesignCheck: (show: boolean) => void
   setShowAnnotations: (show: boolean) => void
   setShowPhotoStudio: (show: boolean) => void
+  setShowPriceBreakdown: (show: boolean) => void
+  setShowProductList: (show: boolean) => void
+  setShowMeasurePanel: (show: boolean) => void
+  setMeasureMode: (active: boolean) => void
+  setMeasureSelection: (ids: string[]) => void
   addAnnotation: (text: string, itemId?: string, itemName?: string) => void
   removeAnnotation: (id: string) => void
   setRoom: (room: Room | null) => void
@@ -130,7 +142,8 @@ interface PlannerState {
 }
 
 export const usePlannerStore = create<PlannerState>()(
-  (set, get) => ({
+  persist(
+    (set, get) => ({
     showRoomShapeModal: true,
     showSuggestionsModal: false,
     showWaterSupplyModal: false,
@@ -140,10 +153,15 @@ export const usePlannerStore = create<PlannerState>()(
     showDesignCheck: false,
     showAnnotations: false,
     showPhotoStudio: false,
+    showPriceBreakdown: false,
+    showProductList: false,
+    showMeasurePanel: false,
+    measureMode: false,
+    measureSelection: [],
     room: null,
     viewMode: "2d",
     zoom: 1,
-    showGrid: true,
+    showGrid: false,
     showDimensions: false,
     activeTool: "select",
     placedItems: [],
@@ -164,6 +182,11 @@ export const usePlannerStore = create<PlannerState>()(
     setShowDesignCheck: (show) => set({ showDesignCheck: show }),
     setShowAnnotations: (show) => set({ showAnnotations: show }),
     setShowPhotoStudio: (show) => set({ showPhotoStudio: show }),
+    setShowPriceBreakdown: (show) => set({ showPriceBreakdown: show }),
+    setShowProductList: (show) => set({ showProductList: show }),
+    setShowMeasurePanel: (show) => set({ showMeasurePanel: show, measureMode: show }),
+    setMeasureMode: (active) => set({ measureMode: active }),
+    setMeasureSelection: (ids) => set({ measureSelection: ids.slice(0, 2) }),
 
     addAnnotation: (text, itemId, itemName) => {
       const trimmed = text.trim()
@@ -409,5 +432,22 @@ export const usePlannerStore = create<PlannerState>()(
       set({ placedItems: [], waterSupplies: [], slopedCeilings: [] })
       get().saveToHistory()
     },
-  }),
+    }),
+    {
+      name: "kitchen-planner-storage",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({
+        room: state.room,
+        placedItems: state.placedItems,
+        waterSupplies: state.waterSupplies,
+        slopedCeilings: state.slopedCeilings,
+        annotations: state.annotations,
+        viewMode: state.viewMode,
+        zoom: state.zoom,
+        showGrid: state.showGrid,
+        showDimensions: state.showDimensions,
+      }),
+      skipHydration: true,
+    },
+  ),
 )

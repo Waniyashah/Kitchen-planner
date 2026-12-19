@@ -3,6 +3,7 @@
 import type React from "react"
 import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
+import { usePlannerStore } from "@/lib/planner-store"
 import {
   ChevronRight,
   Search,
@@ -47,6 +48,11 @@ const OPENING_ITEMS: Record<string, Array<{ title: string; description: string; 
 export function OpeningsPanel({ onClose, initialCategory }: OpeningsPanelProps) {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory || null)
   const [searchQuery, setSearchQuery] = useState("")
+  const [showRoofWarning, setShowRoofWarning] = useState(false)
+  const slopedCeilings = usePlannerStore((state) => state.slopedCeilings)
+  const setActiveTool = usePlannerStore((state) => state.setActiveTool)
+
+  const hasSlopedCeiling = slopedCeilings.length > 0
 
   useEffect(() => {
     if (initialCategory) {
@@ -54,7 +60,20 @@ export function OpeningsPanel({ onClose, initialCategory }: OpeningsPanelProps) 
     }
   }, [initialCategory])
 
+  useEffect(() => {
+    setShowRoofWarning(selectedCategory === "window" && !hasSlopedCeiling)
+  }, [selectedCategory, hasSlopedCeiling])
+
+  const isRoofWindowBlocked = (itemType: string) =>
+    itemType.toLowerCase().includes("roof window") && !hasSlopedCeiling
+
   const handleDragStart = (e: React.DragEvent, itemType: string) => {
+    if (isRoofWindowBlocked(itemType)) {
+      e.preventDefault()
+      e.dataTransfer.effectAllowed = "none"
+      setShowRoofWarning(true)
+      return
+    }
     e.dataTransfer.setData("itemType", itemType)
     e.dataTransfer.effectAllowed = "copy"
   }
@@ -93,6 +112,34 @@ export function OpeningsPanel({ onClose, initialCategory }: OpeningsPanelProps) 
           </div>
         )}
       </div>
+
+      {/* IKEA-style guard: roof windows require a sloped ceiling */}
+      {showRoofWarning && (
+        <div className="mx-5 mb-4 flex items-start gap-2 rounded-md bg-[#0058a3] px-3 py-2.5 text-white">
+          <p className="flex-1 text-[13px] leading-snug">
+            No roof window without sloped ceiling.{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTool("ceiling")
+                setShowRoofWarning(false)
+                onClose()
+              }}
+              className="font-bold underline underline-offset-2 hover:text-[#cfe3f5]"
+            >
+              Add sloped ceiling
+            </button>
+          </p>
+          <button
+            type="button"
+            aria-label="Dismiss roof window message"
+            onClick={() => setShowRoofWarning(false)}
+            className="rounded p-0.5 hover:bg-white/20"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
 
       {/* Content Area */}
       <div className="flex-1 overflow-y-auto px-5 pb-5">

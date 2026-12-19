@@ -73,12 +73,12 @@ export function ItemHandles({ item, onBeginDrag, onRotate, onRotateEnd }: ItemHa
         onPointerOut={() => (gl.domElement.style.cursor = "auto")}
       >
         <torusGeometry args={[radius, 0.018, 10, 72]} />
-        <meshStandardMaterial color="#0058a3" emissive="#0058a3" emissiveIntensity={0.55} roughness={0.35} />
+        <meshStandardMaterial color="#00a5a8" emissive="#00a5a8" emissiveIntensity={0.55} roughness={0.35} />
       </mesh>
 
       <mesh position={[radius, 0.015, 0]} onPointerDown={beginRotate}>
         <sphereGeometry args={[0.038, 16, 16]} />
-        <meshStandardMaterial color="#0058a3" emissive="#0058a3" emissiveIntensity={0.5} roughness={0.3} />
+        <meshStandardMaterial color="#00a5a8" emissive="#00a5a8" emissiveIntensity={0.5} roughness={0.3} />
       </mesh>
 
       <mesh
@@ -91,12 +91,12 @@ export function ItemHandles({ item, onBeginDrag, onRotate, onRotateEnd }: ItemHa
         onPointerOut={() => (gl.domElement.style.cursor = "auto")}
       >
         <sphereGeometry args={[0.05, 20, 20]} />
-        <meshStandardMaterial color="#0058a3" emissive="#0058a3" emissiveIntensity={0.35} roughness={0.3} />
+        <meshStandardMaterial color="#00a5a8" emissive="#00a5a8" emissiveIntensity={0.35} roughness={0.3} />
       </mesh>
 
       <mesh position={[0, 0.012, frontZ - 0.045]}>
         <boxGeometry args={[0.03, 0.03, 0.08]} />
-        <meshStandardMaterial color="#0058a3" emissive="#0058a3" emissiveIntensity={0.3} roughness={0.4} />
+        <meshStandardMaterial color="#00a5a8" emissive="#00a5a8" emissiveIntensity={0.3} roughness={0.4} />
       </mesh>
     </group>
   )

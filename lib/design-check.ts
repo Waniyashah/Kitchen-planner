@@ -1,9 +1,10 @@
 import type { PlacedItem, Room } from "@/lib/planner-store"
 import { getDefaultElevationMm, getItemHeightMm, isOpeningItem } from "@/lib/product-lookup"
 import { getItemFootprintMm, isCabinetItem, isFootprintInsideRoom, ROOM_WALL_MARGIN_MM } from "@/lib/placement"
+import { getProductByRef } from "@/lib/product-lookup"
 import { getRoomEdgesMm, getRoomPolygonMm, type PointMm } from "@/lib/room-geometry"
 
-export type DesignWarningKind = "outside" | "wall" | "collision"
+export type DesignWarningKind = "outside" | "wall" | "collision" | "installation"
 
 export interface DesignWarning {
   id: string
@@ -117,6 +118,32 @@ export function checkDesign(room: Room | null, items: PlacedItem[]): DesignWarni
         title: `${a.type} overlaps ${b.type}`,
         detail: "Move one of them so they no longer collide.",
         itemIds: [a.id, b.id],
+      })
+    }
+  }
+
+  // Installation rules: built-in appliances should sit inside a compatible cabinet.
+  for (const item of furniture) {
+    const product = getProductByRef(item.productRef)
+    if (!product || product.category !== "integrated") continue
+    const label = `${product.name} ${product.subcategory}`.toLowerCase()
+    if (!label.includes("oven") && !label.includes("microwave") && !label.includes("hob") && !label.includes("dishwasher")) {
+      continue
+    }
+    const supported = furniture.some(
+      (other) =>
+        other.id !== item.id &&
+        isCabinetItem(other) &&
+        footprintOverlap(other, item, 0) &&
+        elevationsOverlap(other, item),
+    )
+    if (!supported) {
+      warnings.push({
+        id: `installation-${item.id}`,
+        kind: "installation",
+        title: `${product.name} needs a cabinet`,
+        detail: "Built-in appliances must be installed in a matching cabinet so the worktop and fronts line up.",
+        itemIds: [item.id],
       })
     }
   }

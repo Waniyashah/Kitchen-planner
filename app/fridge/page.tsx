@@ -4,8 +4,8 @@ export default function FridgePage() {
   return (
     <QuestionCard
       questionNumber={3}
-      title="Which Type of Fridge / Freezer do you prefer? (Updated)"
-      subtitle="You can show preference by selecting one of all"
+      title="Which type of fridge/freezer do you prefer?"
+      subtitle="You can show no preference by selecting none or all"
       optionA={{
         label: "Integrated",
         value: "integrated",
