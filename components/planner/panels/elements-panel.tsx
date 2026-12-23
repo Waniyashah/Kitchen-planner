@@ -32,6 +32,29 @@ const ELEMENT_CATEGORIES = [
   { id: "fitting", label: "Fittings", icon: Wrench },
 ]
 
+// Default footprint (mm) for elements that have a characteristic size, taken
+// from the IKEA structure product images. Columns are tall and slim, the box
+// object is a low wide block.
+const ELEMENT_SIZES: Record<string, { width: number; height: number }> = {
+  "Box object": { width: 800, height: 600 },
+  "Column round": { width: 200, height: 200 },
+  "Column square": { width: 450, height: 450 },
+  "Double electric socket": { width: 85, height: 30 },
+  "Single electric socket": { width: 85, height: 30 },
+  "Double light switch": { width: 160, height: 30 },
+  "Single light switch": { width: 85, height: 30 },
+  Radiator: { width: 1000, height: 120 },
+  "Air vent": { width: 300, height: 20 },
+  "floor drain": { width: 120, height: 120 },
+  "Horizontal gas pipe": { width: 900, height: 24 },
+  "Vertical gas pipe": { width: 24, height: 24 },
+  "horizontal pipe": { width: 900, height: 24 },
+  "Vertical pipe": { width: 24, height: 24 },
+  "horizontal water pipe": { width: 220, height: 120 },
+  "Vertical water pipe": { width: 120, height: 24 },
+  "Water trap/strainer": { width: 200, height: 120 },
+}
+
 // Dummy data for items
 const ELEMENT_ITEMS: Record<string, Array<{ title: string; description: string; imageColor: string; image: string }>> = {
   structure: [
@@ -61,7 +84,7 @@ const ELEMENT_ITEMS: Record<string, Array<{ title: string; description: string; 
     { title: "Vertical pipe", description: "Resizable Fitting", imageColor: "bg-orange-50", image: "/verticalpipe.jpeg" },
     { title: "horizontal water pipe", description: "Resizable Fitting", imageColor: "bg-orange-50", image: "/horizontalwaterpipe.jpeg" },
     { title: "Vertical water pipe", description: "Resizable Fitting", imageColor: "bg-orange-50", image: "/verticalwaterpipe.jpeg" },
-    { title: "Water trap/strainer", description: "Resizable Fitting", imageColor: "bg-orange-50", image: "/verticalwaterpipe.jpeg" },
+    { title: "Water trap/strainer", description: "Resizable Fitting", imageColor: "bg-orange-50", image: "/watertrap.svg" },
 
   ],
 }
@@ -78,6 +101,11 @@ export function ElementsPanel({ onClose, initialCategory }: ElementsPanelProps) 
 
   const handleDragStart = (e: React.DragEvent, itemType: string) => {
     e.dataTransfer.setData("itemType", itemType)
+    const size = ELEMENT_SIZES[itemType]
+    if (size) {
+      e.dataTransfer.setData("itemWidth", String(size.width))
+      e.dataTransfer.setData("itemHeight", String(size.height))
+    }
     e.dataTransfer.effectAllowed = "copy"
   }
 

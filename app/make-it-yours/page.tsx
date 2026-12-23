@@ -19,7 +19,9 @@ export default function MakeItYoursPage() {
         if (rehydrated.current) return
         rehydrated.current = true
         void Promise.resolve(usePlannerStore.persist.rehydrate()).then(() => {
-            usePlannerStore.getState().setShowRoomShapeModal(false)
+            const state = usePlannerStore.getState()
+            state.setShowRoomShapeModal(false)
+            state.separateOverlaps()
         })
     }, [])
 

@@ -13,12 +13,12 @@ const LAYOUTS: Array<{ id: RoomShape; label: string; image: string; description:
 ]
 
 export function SuggestionsModal() {
-  const { setShowSuggestionsModal, setRoom, setShowRoomShapeModal, clearAllItems } = usePlannerStore()
+  const { setShowSuggestionsModal, setRoom, setShowRoomShapeModal, resetProject } = usePlannerStore()
   const [showLayouts, setShowLayouts] = useState(false)
 
   const chooseLayout = (layout: (typeof LAYOUTS)[number]) => {
     // A suggested layout replaces the previous design, including any slopes.
-    clearAllItems()
+    resetProject()
     setRoom({
       shape: layout.id,
       width: 4000,
@@ -74,7 +74,7 @@ export function SuggestionsModal() {
             <Button
               className="flex-1"
               onClick={() => {
-                clearAllItems()
+                resetProject()
                 setShowSuggestionsModal(false)
                 setShowRoomShapeModal(false)
               }}

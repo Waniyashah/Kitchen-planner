@@ -37,6 +37,7 @@ export function KitchenPlanner() {
       const state = usePlannerStore.getState()
       if (state.room) {
         state.setShowRoomShapeModal(false)
+        state.separateOverlaps()
         return
       }
       if (!answers.layout) return

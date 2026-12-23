@@ -12,7 +12,12 @@ import WallCursor from "./WallCursor"
 import AddWallModal from "./add-wall-modal"
 import AreaSeparationModal from "./area-separation-modal"
 import SlopedCeilingModal from "./sloped-ceiling-modal"
-import { ROOM_WALL_MARGIN_MM, clampItemToRoom, getPlacementForItem, getItemCenterMm } from "@/lib/placement"
+import {
+  ROOM_WALL_MARGIN_MM,
+  getPlacementForItem,
+  getItemCenterMm,
+  resolveFreePlacement,
+} from "@/lib/placement"
 import { getProductByRef, isOpeningItem } from "@/lib/product-lookup"
 import { getRoomEdgesMm, slopeStripPolygonMm, type PointMm } from "@/lib/room-geometry"
 
@@ -2826,7 +2831,7 @@ export function PlannerCanvas() {
       if (itemInteraction === "drag") {
         const newX = item.x + dx * scaleInverse
         const newY = item.y + dy * scaleInverse
-        const constrained = clampItemToRoom(room, item, ROOM_WALL_MARGIN_MM, snapToGrid(newX), snapToGrid(newY))
+        const constrained = resolveFreePlacement(room, item, placedItems, snapToGrid(newX), snapToGrid(newY))
 
         updatePlacedItem(item.id, constrained)
 
@@ -2907,9 +2912,9 @@ export function PlannerCanvas() {
         const angle = Math.atan2(y - itemCy, x - itemCx) * (180 / Math.PI) + 90
         const snappedAngle = Math.round(angle / 15) * 15
         const rotation = (snappedAngle + 360) % 360
-        const constrained = clampItemToRoom(room, { ...item, rotation }, ROOM_WALL_MARGIN_MM, item.x, item.y)
+        const constrained = resolveFreePlacement(room, { ...item, rotation }, placedItems, item.x, item.y)
 
-        updatePlacedItem(item.id, { rotation, ...constrained })
+        updatePlacedItem(item.id, constrained)
       } else if (itemInteraction.startsWith("resize")) {
         // Convert delta to local space
         const rad = -(item.rotation * Math.PI) / 180
@@ -2994,7 +2999,7 @@ export function PlannerCanvas() {
           x: item.x + globalShiftX,
           y: item.y + globalShiftY,
         }
-        const constrained = clampItemToRoom(room, draft, ROOM_WALL_MARGIN_MM, draft.x, draft.y)
+        const constrained = resolveFreePlacement(room, draft, placedItems, draft.x, draft.y)
 
         updatePlacedItem(item.id, {
           width: newW,
@@ -3310,7 +3315,7 @@ export function PlannerCanvas() {
           y: constrainedY,
         })
       } else {
-        const constrained = clampItemToRoom(room, draggedItem, ROOM_WALL_MARGIN_MM, snappedX, snappedY)
+        const constrained = resolveFreePlacement(room, draggedItem, placedItems, snappedX, snappedY)
         updatePlacedItem(draggedItem.id, constrained)
       }
     }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+  <rect width="300" height="300" fill="#ffffff"/>
+  <!-- IKEA-style grey P-trap / strainer illustration -->
+  <path d="M 48 72 H 118 Q 148 72 148 104 V 128 Q 148 162 182 162 Q 216 162 216 128 V 108 V 246"
+        fill="none" stroke="#6f767c" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 48 72 H 118 Q 148 72 148 104 V 128 Q 148 162 182 162 Q 216 162 216 128 V 108 V 246"
+        fill="none" stroke="#aeb4b8" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 216 96 H 258" fill="none" stroke="#6f767c" stroke-width="20" stroke-linecap="round"/>
+  <path d="M 216 96 H 258" fill="none" stroke="#aeb4b8" stroke-width="14" stroke-linecap="round"/>
+  <ellipse cx="48" cy="72" rx="6" ry="11" fill="#5f666b"/>
+  <ellipse cx="258" cy="96" rx="6" ry="11" fill="#5f666b"/>
+  <ellipse cx="216" cy="246" rx="11" ry="6" fill="#5f666b"/>
+</svg>

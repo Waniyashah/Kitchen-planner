@@ -5,6 +5,7 @@ import { useMemo, useState } from "react"
 import { Copy, DoorOpen, Move, Pencil, Repeat, RotateCw, Trash2, X } from "lucide-react"
 import { usePlannerStore, type PlacedItem } from "@/lib/planner-store"
 import { getProductByRef } from "@/lib/product-lookup"
+import { resolveFreePlacement } from "@/lib/placement"
 import { formatPrice, getItemPrice, getPricedProduct } from "@/lib/pricing"
 import { CABINET_PRODUCTS } from "@/lib/cabinet-catalog"
 import { APPLIANCE_PRODUCTS } from "@/lib/appliance-catalog"
@@ -31,6 +32,7 @@ type ActionId = (typeof ACTIONS)[number]["id"]
 
 export function SelectedItemPanel() {
   const {
+    room,
     placedItems,
     selectedItemId,
     setSelectedItemId,
@@ -75,12 +77,15 @@ export function SelectedItemPanel() {
         setHint("Drag the item on the floor to change its position.")
         break
       case "duplicate": {
-        const copy: PlacedItem = {
+        const draft: PlacedItem = {
           ...item,
           id: `item-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           x: item.x + 200,
           y: item.y + 200,
         }
+        const copy = room
+          ? { ...draft, ...resolveFreePlacement(room, draft, placedItems, draft.x, draft.y) }
+          : draft
         addPlacedItem(copy)
         saveToHistory()
         setSelectedItemId(copy.id)
@@ -95,13 +100,19 @@ export function SelectedItemPanel() {
   }
 
   const handleReplace = (replacement: (typeof ALL_PRODUCTS)[number]) => {
-    updatePlacedItem(item.id, {
+    if (!item) return
+    const updated: PlacedItem = {
+      ...item,
       type: replacement.name,
       productRef: replacement.id,
       width: replacement.widthMm,
       height: replacement.depthMm,
       open: false,
-    })
+    }
+    const position = room
+      ? resolveFreePlacement(room, updated, placedItems, updated.x, updated.y)
+      : { x: updated.x, y: updated.y }
+    updatePlacedItem(item.id, { ...updated, ...position })
     saveToHistory()
     setActiveAction(null)
   }

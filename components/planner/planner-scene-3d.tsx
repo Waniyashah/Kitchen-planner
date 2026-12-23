@@ -45,8 +45,8 @@ import {
 } from "@/lib/product-lookup"
 import {
   ROOM_WALL_MARGIN_MM,
-  clampItemToRoom,
   getPlacementForItem,
+  resolveFreePlacement,
 } from "@/lib/placement"
 import { FurnitureItem } from "@/components/planner/furniture-3d"
 import { ItemHandles } from "@/components/planner/item-handles-3d"
@@ -867,7 +867,7 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
       }
       const desiredX = snap(point.x * 1000 - item.width / 2)
       const desiredY = snap(point.z * 1000 - item.height / 2)
-      const clamped = clampItemToRoom(room, item, ROOM_WALL_MARGIN_MM, desiredX, desiredY)
+      const clamped = resolveFreePlacement(room, item, placedItems, desiredX, desiredY)
       updatePlacedItem(item.id, clamped)
     }
     const handleUp = () => {
@@ -935,8 +935,8 @@ function SceneContent({ viewMode, room, selectedItem, cameraAction }: SceneConte
     const current = usePlannerStore.getState().placedItems.find((candidate) => candidate.id === itemId)
     if (!current) return
     const rotated = { ...current, rotation }
-    const clamped = clampItemToRoom(room, rotated, ROOM_WALL_MARGIN_MM, current.x, current.y)
-    updatePlacedItem(itemId, { rotation, ...clamped })
+    const clamped = resolveFreePlacement(room, rotated, placedItems, current.x, current.y)
+    updatePlacedItem(itemId, clamped)
   }
 
   return (
@@ -1058,7 +1058,13 @@ function SelectionToolbar({ item }: { item: PlacedItem }) {
         onClick={() => {
           if (!room) return
           const duplicate = { ...item, id: `item-${Date.now()}`, x: item.x + 150, y: item.y + 150 }
-          const clamped = clampItemToRoom(room, duplicate, ROOM_WALL_MARGIN_MM, duplicate.x, duplicate.y)
+          const clamped = resolveFreePlacement(
+            room,
+            duplicate,
+            usePlannerStore.getState().placedItems,
+            duplicate.x,
+            duplicate.y,
+          )
           addPlacedItem({ ...duplicate, ...clamped })
           setSelectedItemId(duplicate.id)
         }}

@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
+import { separateOverlappingItems } from "@/lib/placement"
 
 export type RoomShape = "square" | "rectangle" | "l-shape" | "u-shape" | "open-l" | "custom"
 export type ViewMode = "2d" | "2.5d" | "3d" | "wireframe"
@@ -139,6 +140,8 @@ interface PlannerState {
   exportPNG: (canvas: HTMLCanvasElement) => void
   loadFromJSON: (json: string) => void
   clearAllItems: () => void
+  resetProject: () => void
+  separateOverlaps: () => void
 }
 
 export const usePlannerStore = create<PlannerState>()(
@@ -431,6 +434,63 @@ export const usePlannerStore = create<PlannerState>()(
       console.log("[v0] Clearing all items and water supplies")
       set({ placedItems: [], waterSupplies: [], slopedCeilings: [] })
       get().saveToHistory()
+    },
+
+    /** Nudge any overlapping items apart (used when a saved design is loaded). */
+    separateOverlaps: () => {
+      const { room, placedItems } = get()
+      if (!room || placedItems.length < 2) return
+      const separated = separateOverlappingItems(room, placedItems)
+      if (
+        separated.some(
+          (item, index) =>
+            item.x !== placedItems[index].x || item.y !== placedItems[index].y,
+        )
+      ) {
+        set({ placedItems: separated })
+      }
+    },
+
+    /** Fresh design: clears every element, annotation, slope and view setting. */
+    resetProject: () => {
+      const shape = get().room?.shape ?? "open-l"
+      set({
+        room: {
+          shape,
+          width: 4000,
+          height: 4000,
+          name: "Area 1",
+          type: "Kitchen",
+          floorHeight: 0,
+          ceilingHeight: 2500,
+          area: 16,
+        },
+        placedItems: [],
+        waterSupplies: [],
+        slopedCeilings: [],
+        annotations: [],
+        selectedItemId: null,
+        viewMode: "2d",
+        zoom: 1,
+        activeTool: "select",
+        showSearchPanel: false,
+        showAreaPanel: false,
+        showPriceBreakdown: false,
+        showProductList: false,
+        showMeasurePanel: false,
+        measureMode: false,
+        measureSelection: [],
+        showDesignCheck: false,
+        showAnnotations: false,
+        showPhotoStudio: false,
+        showViewModeOptions: false,
+        showWaterSupplyModal: false,
+        showSuggestionsModal: false,
+        showRoomShapeModal: false,
+        cameraAction: null,
+        history: [],
+        historyIndex: -1,
+      })
     },
     }),
     {
